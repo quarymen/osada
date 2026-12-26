@@ -1,0 +1,6 @@
+.DS_Store
+/zone-engine
+/zone-engine.exe
+/build/
+*.o
+__pycache__/
