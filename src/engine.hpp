@@ -14,6 +14,7 @@
 #include "math.hpp"
 #include "platform.hpp"
 #include "texture.hpp"
+#include "lua_host.hpp"
 
 namespace ze {
 
@@ -124,6 +125,9 @@ public:
         launcher_.yaw=Launcher::pi;
     }
     void setPreviewMode(bool enabled) { previewMode_ = enabled; }
+
+    // Шаг 1: скриптовый хост. Через него (шаг 2+) грузятся уровни и плагины.
+    LuaHost& luaHost() { return luaHost_; }
     void placeTank(float x, float z, float degrees) {
         tank_.present=true;
         tank_.pos={x,groundY(x,z)+.035f,z};
@@ -3343,6 +3347,7 @@ private:
     std::vector<char> alphaSkin_;
     std::map<std::string, int> skinNames_;
     std::vector<Box> boxes_, colliders_;
+    LuaHost luaHost_;
     std::vector<Mesh> baked_, detail_;
     Mesh floor_, viewModel_, viewModelObj_, sky_, terrain_, shadowCore_, shadowEdge_, glass_;
     CharacterMeshes avatarMeshes_=makeCharacterMeshes();

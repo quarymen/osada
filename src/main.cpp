@@ -5,8 +5,6 @@
 #include <cstdlib>
 #include "engine.hpp"
 #include "house.hpp"
-// Шаг 0: временная проверка внедрённого Lua+sol2 (будет заменён на ze::LuaHost).
-#include <sol/sol.hpp>
 
 using namespace ze;
 
@@ -23,15 +21,15 @@ static float frand(float a, float b) {
 }
 
 void gameInit(int w, int h) {
-    if (std::getenv("ZE_LUA_TEST")) { // Шаг 0: smoke-тест вендоренного Lua
-        sol::state lua;
-        lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table);
-        lua.script("print('lua ok: ' .. _VERSION)");
-        std::fprintf(stderr, "ZE_LUA_TEST: sol2 ok\n");
-    }
     g_rng=12345;
     g_winW = w; g_winH = h;
     g_eng = new Engine();
+    if (std::getenv("ZE_LUA_TEST")) { // Шаг 1: LuaHost выполняет scripts/selftest.lua
+        std::string err;
+        const bool ok = g_eng->luaHost().runFile("scripts/selftest.lua", &err);
+        std::fprintf(stderr, "ZE_LUA_TEST: lua %s\n", ok ? "ok" : "FAILED");
+        if (!ok) std::fprintf(stderr, "ZE_LUA_TEST error: %s\n", err.c_str());
+    }
     g_eng->setPreviewMode(g_housePreview || g_characterPreview);
     g_eng->setThirdPerson(std::getenv("ZE_THIRD_PERSON") != nullptr);
 
