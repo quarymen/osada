@@ -11,7 +11,7 @@ endif()
 add_library(sol2 INTERFACE)
 target_include_directories(sol2 INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sol2/include")
 
-add_executable(zone-engine src/main.cpp src/lua_host.cpp)
+add_executable(zone-engine src/main.cpp src/lua_host.cpp src/lua_world.cpp)
 target_link_libraries(zone-engine PRIVATE lua sol2)
 target_compile_features(zone-engine PRIVATE cxx_std_17)
 set_target_properties(zone-engine PROPERTIES CXX_EXTENSIONS OFF)

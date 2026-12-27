@@ -1,18 +1,16 @@
 #include "lua_host.hpp"
 #include <sol/sol.hpp>
+#include <vector>
+#include <cstdio>
+#include "lua_host_impl.hpp"
 
 namespace ze {
 
-struct LuaHost::Impl {
-    sol::state lua;
-    Impl() {
-        // Только безопасные стандартные библиотеки. io/os/package
-        // не открываем: скрипты уровней и плагины не должны ходить
-        // в файловую систему и грузить нативный код.
-        lua.open_libraries(sol::lib::base, sol::lib::math,
-                           sol::lib::string, sol::lib::table);
-    }
-};
+// Открыть безопасное подмножество библиотек в плагинном стейте (sandbox).
+static void openSandboxLibs(sol::state& s) {
+    s.open_libraries(sol::lib::base, sol::lib::math,
+                     sol::lib::string, sol::lib::table);
+}
 
 LuaHost::LuaHost() : impl_(new Impl()) {}
 LuaHost::~LuaHost() = default;
@@ -47,6 +45,50 @@ bool LuaHost::runString(const char* code, std::string* error) {
 
 std::string LuaHost::version() const {
     return impl_->lua["_VERSION"].get<std::string>();
+}
+
+size_t LuaHost::addPluginState() {
+    auto s = std::unique_ptr<sol::state>(new sol::state());
+    openSandboxLibs(*s);
+    impl_->plugins.push_back(std::move(s));
+    impl_->pluginDisabled.push_back(false);
+    return impl_->plugins.size() - 1;
+}
+
+int LuaHost::pluginCount() const { return (int)impl_->plugins.size(); }
+
+void LuaHost::pluginCall(const char* fnName) {
+    for (size_t i = 0; i < impl_->plugins.size(); ++i) {
+        if (impl_->pluginDisabled[i]) continue;
+        sol::state& s = *impl_->plugins[i];
+        sol::object fn = s[fnName];
+        if (fn.get_type() != sol::type::function) continue;
+        sol::object world = s["world"];
+        sol::protected_function_result r =
+            world.valid() ? s[fnName](world) : s[fnName]();
+        if (!r.valid()) {
+            sol::error e = r;
+            std::fprintf(stderr, "lua plugin %zu '%s' error: %s (plugin disabled)\n",
+                         i, fnName, e.what());
+            impl_->pluginDisabled[i] = true;
+        }
+    }
+}
+
+void LuaHost::pluginUpdate(float dt) {
+    for (size_t i = 0; i < impl_->plugins.size(); ++i) {
+        if (impl_->pluginDisabled[i]) continue;
+        sol::state& s = *impl_->plugins[i];
+        sol::object fn = s["update"];
+        if (fn.get_type() != sol::type::function) continue;
+        sol::protected_function_result r = s["update"](dt);
+        if (!r.valid()) {
+            sol::error e = r;
+            std::fprintf(stderr, "lua plugin %zu 'update' error: %s (plugin disabled)\n",
+                         i, e.what());
+            impl_->pluginDisabled[i] = true;
+        }
+    }
 }
 
 } // namespace ze

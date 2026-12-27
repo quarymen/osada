@@ -8,7 +8,10 @@
 
 using namespace ze;
 
+namespace ze { bool loadLevel(Engine& e, const char* path, std::string* err = nullptr); }
+
 static Engine* g_eng = nullptr;
+static const char* g_levelPath = nullptr; // --level <script.lua>
 static int g_winW = 1280, g_winH = 800;
 static bool g_housePreview = false;
 static bool g_characterPreview = false;
@@ -156,6 +159,20 @@ void gameInit(int w, int h) {
             float x, z, yaw;
             if (std::sscanf(s, "%f %f %f", &x, &z, &yaw) == 3)
                 g_eng->setSpawn({x,gy(x,z)+0.95f,z},yaw);
+        }
+        g_eng->bake();
+        return;
+    }
+
+    // --level <script.lua>: уровень собирается скриптом (Шаг 2).
+    if (g_levelPath) {
+        std::string err;
+        if (!loadLevel(*g_eng, g_levelPath, &err))
+            std::fprintf(stderr, "level load FAILED: %s\n", err.c_str());
+        if (const char* s = std::getenv("ZE_SPAWN")) { // "x z yaw" — отладка видов
+            float x, z, yaw;
+            if (std::sscanf(s, "%f %f %f", &x, &z, &yaw) == 3)
+                g_eng->setSpawn({x, g_eng->groundY(x, z) + 0.95f, z}, yaw);
         }
         g_eng->bake();
         return;
@@ -431,6 +448,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--frames") && i + 1 < argc) opts.frames = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--width") && i + 1 < argc) opts.width = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--height") && i + 1 < argc) opts.height = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--level") && i + 1 < argc) g_levelPath = argv[++i];
     }
     if (opts.frames > 0) opts.autoCapture = true;
     if (std::getenv("ZE_SELFTEST") || std::getenv("ZE_FENCE_TEST") || opts.screenshotPath)
