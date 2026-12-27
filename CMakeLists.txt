@@ -1,7 +1,18 @@
 cmake_minimum_required(VERSION 3.18)
-project(ZoneEngine LANGUAGES CXX)
+project(ZoneEngine LANGUAGES C CXX)
+
+# --- Lua 5.4 (vendored) + sol2 (header-only) ---
+file(GLOB LUA_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/lua/*.c")
+add_library(lua STATIC ${LUA_SOURCES})
+target_include_directories(lua PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/third_party/lua")
+if(UNIX)
+    target_link_libraries(lua PUBLIC ${CMAKE_DL_LIBS} m)
+endif()
+add_library(sol2 INTERFACE)
+target_include_directories(sol2 INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sol2/include")
 
 add_executable(zone-engine src/main.cpp)
+target_link_libraries(zone-engine PRIVATE lua sol2)
 target_compile_features(zone-engine PRIVATE cxx_std_17)
 set_target_properties(zone-engine PROPERTIES CXX_EXTENSIONS OFF)
 find_package(OpenGL REQUIRED)
