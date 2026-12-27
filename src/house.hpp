@@ -1,9 +1,9 @@
 #pragma once
-#include "engine.hpp"
+#include "scene.hpp"
 
 namespace ze {
 
-inline void buildHouse(Engine& engine, float cx, float cz, float w, float d, float h, int variant) {
+inline void buildHouse(IScene& engine, float cx, float cz, float w, float d, float h, int variant) {
     const char* skin = variant % 4 == 0 ? "brick" :
                        variant % 3 == 0 ? "damaged_plaster" : "plaster";
     float gh = engine.groundY(cx, cz);

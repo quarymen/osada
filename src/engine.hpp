@@ -15,6 +15,8 @@
 #include "platform.hpp"
 #include "texture.hpp"
 #include "lua_host.hpp"
+#include "scene.hpp"
+#include "module.hpp"
 
 namespace ze {
 
@@ -95,7 +97,7 @@ inline void appendBox(Mesh& mesh, const Vec3& c, const Vec3& s, float uvScale, b
 
 namespace ze {
 
-class Engine {
+class Engine : public IScene {
 private:
     struct Player;
 public:
@@ -146,6 +148,17 @@ public:
         eventQueue_.pop_front();
         return true;
     }
+
+    // Шаг 5: модули геймплея. Тик вызывается в конце update() — порядок и
+    // поведение движка без модулей не меняется.
+    template <class M, class... Args>
+    M& addModule(Args&&... args) {
+        auto m = std::make_unique<M>(std::forward<Args>(args)...);
+        M& ref = *m;
+        modules_.push_back(std::move(m));
+        return ref;
+    }
+    int moduleCount() const { return (int)modules_.size(); }
     void placeTank(float x, float z, float degrees) {
         tank_.present=true;
         tank_.pos={x,groundY(x,z)+.035f,z};
@@ -800,6 +813,11 @@ public:
 
     void update(float dt, Input in) {
         if (result()!=Screen::Battle) return;
+        // Шаг 5: модули-надстройки тикают последними, после всей логики движка.
+        struct ModulesGuard {
+            Engine& e; float dt;
+            ~ModulesGuard() { for (auto& m : e.modules_) m->update(dt); }
+        } guard{*this, dt};
         if (player_.climb>0) in={};
         if (!previewMode_ && !tank_.driving && !launcher_.operating && mountedGun_<0) updateInventory(in);
         Player& p = player_;
@@ -811,7 +829,9 @@ public:
             if (tank_.present) updateTank(dt,{});
             if (launcher_.present) updateLauncher(dt,{});
             skyYaw_+=dt*.01f;
+            #ifndef ZE_NO_SOLDIERS
             updateSoldiers(dt);
+            #endif
             return;
         }
         if (launcher_.present) updateLauncher(dt,in);
@@ -820,7 +840,9 @@ public:
         }
         if (tank_.driving || launcher_.operating) {
             skyYaw_+=dt*.01f;
+            #ifndef ZE_NO_SOLDIERS
             updateSoldiers(dt);
+            #endif
             return;
         }
         if (in.switchView && !previewMode_) thirdPerson_=!thirdPerson_;
@@ -845,7 +867,9 @@ public:
             climbFence(dt);
             bobAmp_=0;
             flash_=kick_=0;
+            #ifndef ZE_NO_SOLDIERS
             updateSoldiers(dt);
+            #endif
             return;
         }
         float speed = p.half.y<.85f ? 2.45f : (in.run ? 9.0f : 5.0f);
@@ -894,7 +918,9 @@ public:
         skyYaw_ += dt * 0.01f; // дрейф облаков: полный оборот ~10 минут
         if (!previewMode_) {
             updateWeapon(dt,in);
+            #ifndef ZE_NO_SOLDIERS
             updateSoldiers(dt);
+            #endif
         }
     }
 
@@ -3402,6 +3428,7 @@ public:
     std::vector<Box> boxes_, colliders_;
     LuaHost luaHost_;
     std::deque<GameEvent> eventQueue_;
+    std::vector<std::unique_ptr<IModule>> modules_;
     std::vector<Mesh> baked_, detail_;
     Mesh floor_, viewModel_, viewModelObj_, sky_, terrain_, shadowCore_, shadowEdge_, glass_;
     CharacterMeshes avatarMeshes_=makeCharacterMeshes();
