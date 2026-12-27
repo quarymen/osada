@@ -164,17 +164,24 @@ void gameInit(int w, int h) {
         return;
     }
 
-    // --level <script.lua>: уровень собирается скриптом (Шаг 2).
-    if (g_levelPath) {
+    // Уровень из Lua (Шаг 3): по умолчанию levels/village.lua, иначе --level.
+    // Старый C++-код раскладки оставлен только для ZE_FENCE_TEST и погодится
+    // на удаление, когда заборный тест переедет на Lua-уровень.
+    if (!std::getenv("ZE_FENCE_TEST") || g_levelPath) {
+        const char* level = g_levelPath ? g_levelPath : "levels/village.lua";
         std::string err;
-        if (!loadLevel(*g_eng, g_levelPath, &err))
+        if (!loadLevel(*g_eng, level, &err))
             std::fprintf(stderr, "level load FAILED: %s\n", err.c_str());
         if (const char* s = std::getenv("ZE_SPAWN")) { // "x z yaw" — отладка видов
             float x, z, yaw;
             if (std::sscanf(s, "%f %f %f", &x, &z, &yaw) == 3)
                 g_eng->setSpawn({x, g_eng->groundY(x, z) + 0.95f, z}, yaw);
         }
+        if (std::getenv("ZE_SELFTEST"))
+            g_eng->setSpawn({0, g_eng->groundY(0, 0) + 0.95f, 0}, 180.0f);
         g_eng->bake();
+        if (const char* dump = std::getenv("ZE_DUMP_SCENE"))
+            g_eng->dumpScene(dump);
         return;
     }
 
@@ -377,6 +384,8 @@ void gameInit(int w, int h) {
             g_eng->setSpawn({x, g_eng->groundY(x, z) + 0.95f, z}, yaw);
     }
     g_eng->bake();
+    if (const char* dump = std::getenv("ZE_DUMP_SCENE"))
+        g_eng->dumpScene(dump);
 }
 
 void gameResize(int w,int h) {

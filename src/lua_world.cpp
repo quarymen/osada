@@ -43,6 +43,160 @@ static float levelRand(float a, float b) {
     return a + (b - a) * (float)(g_levelRng >> 8) / 16777216.0f;
 }
 
+// ---------------------------------------------------------------------------
+// Мировые генераторы (Шаг 3). Перенесены из main.cpp без изменений алгоритмов:
+// тот же ГПСЧ levelRand в том же порядке вызовов — раскладка мира
+// побайтово идентична старой C++-карте. Декларативные части (дома, КПП,
+// спавны) живут в levels/*.lua, эти процедурные разбросы — библиотека C++.
+
+static void genFenceRun(Engine& e, float x0, float z0, float x1, float z1) {
+    float len = std::sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
+    int n = (int)(len / 0.52f);
+    bool alongX = std::fabs(x1 - x0) > std::fabs(z1 - z0);
+    for (int i = 0; i <= n; i++) {
+        float t = (float)i / n;
+        float x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+        bool missing = i % 19 == 7 || i % 23 == 11;
+        float ph = missing ? 0.f : levelRand(1.05f, 1.62f);
+        e.addFenceSection({x, e.groundY(x, z), z}, alongX, len / n, ph,
+                          i % 9 == 0 ? "dark" : "wood");
+    }
+}
+
+static void genBus(Engine& e, float x, float z) {
+    float y = e.groundY(x, z);
+    e.addCollider({x, y + 1.63f, z}, {2.84f, 3.26f, 7.18f});
+    e.addBox({x, y + 1.32f, z}, {2.65f, 1.64f, 6.8f}, "buspaint", false);
+    e.addBox({x, y + 2.55f, z}, {2.42f, 0.88f, 6.53f}, "dark", false);
+    e.addBox({x, y + 3.08f, z}, {2.37f, 0.21f, 6.42f}, "buspaint", false);
+    e.addQuad({x - 1.18f, y + 3.19f, z - 3.18f}, {x + 1.18f, y + 3.19f, z - 3.18f},
+              {x + 0.98f, y + 3.32f, z + 3.1f}, {x - 0.98f, y + 3.32f, z + 3.1f}, "buspaint");
+    e.addBox({x, y + 0.5f, z}, {2.1f, 0.38f, 6.2f}, "dark", false);
+    for (int side : {-1, 1}) {
+        float sx = x + side * 1.35f;
+        for (int k = 0; k < 4; k++) {
+            float zz = z - 2.25f + k * 1.46f;
+            e.addBox({sx, y + 2.54f, zz}, {0.035f, 0.68f, 1.18f}, "dark", false);
+            e.addBox({sx + side * 0.035f, y + 2.54f, zz}, {0.045f, 0.038f, 1.15f}, "metal", false);
+            e.addBox({sx, y + 2.55f, zz + 0.67f}, {0.12f, 0.93f, 0.12f}, "buspaint", false);
+        }
+        e.addBox({sx + side * 0.035f, y + 1.1f, z}, {0.06f, 0.16f, 6.4f}, "concrete", false);
+        for (float wz : {-2.15f, 2.13f}) {
+            e.addCylinderX({x + side * 1.2f, y + 0.61f, z + wz}, 0.58f, 0.34f, 14, "dark", "dark");
+            e.addCylinderX({x + side * 1.39f, y + 0.61f, z + wz}, 0.28f, 0.03f, 12, "metal", "metal");
+        }
+    }
+    e.addBox({x, y + 2.55f, z + 3.43f}, {2.22f, 0.83f, 0.055f}, "dark", false);
+    e.addBox({x, y + 0.96f, z + 3.52f}, {2.45f, 0.18f, 0.18f}, "metal", false);
+    e.addBox({x, y + 0.96f, z - 3.52f}, {2.45f, 0.18f, 0.18f}, "metal", false);
+    for (int side : {-1, 1})
+        e.addBox({x + side * 0.89f, y + 1.31f, z + 3.54f}, {0.4f, 0.25f, 0.07f}, "concrete", false);
+    e.addGroundShadow(x + 0.4f, z + 0.5f, 2.3f, 4.2f);
+}
+
+static void genTower(Engine& e, float tx, float tz) {
+    float gh = e.groundY(tx, tz);
+    for (float sx = -1; sx <= 1; sx += 2)
+        for (float sz = -1; sz <= 1; sz += 2)
+            e.addBox({tx + sx * 1.1f, gh + 2.2f, tz + sz * 1.1f}, {0.28f, 4.4f, 0.28f}, "wood");
+    e.addBox({tx, gh + 4.5f, tz}, {3.2f, 0.25f, 3.2f}, "wood");
+    e.addBox({tx, gh + 5.3f, tz}, {2.6f, 1.4f, 2.6f}, "wood");
+    e.addBox({tx, gh + 6.2f, tz}, {3.4f, 0.2f, 3.4f}, "rust");
+}
+
+static void genPoles(Engine& e) {
+    for (int side : {-1, 1}) {
+        for (int k = -2; k <= 2; k++) {
+            float x = side * 8.3f, z = k * 23.0f + 5.0f, y = e.groundY(x, z);
+            e.addBox({x, y + 3.1f, z}, {0.22f, 6.2f, 0.22f}, "wood", false);
+            e.addBox({x, y + 5.6f, z}, {1.8f, 0.11f, 0.13f}, "wood", false);
+            if (k == 2) continue;
+            for (int j = 0; j < 5; j++) {
+                float za = z + 23.0f * j / 5, zb = z + 23.0f * (j + 1) / 5;
+                float sagA = 0.55f * std::sin(3.14159f * j / 5);
+                float sagB = 0.55f * std::sin(3.14159f * (j + 1) / 5);
+                e.addQuad({x - 0.65f, y + 5.5f - sagA, za}, {x - 0.62f, y + 5.5f - sagA, za},
+                          {x - 0.62f, y + 5.5f - sagB, zb}, {x - 0.65f, y + 5.5f - sagB, zb}, "dark");
+            }
+        }
+    }
+}
+
+static void genTrees(Engine& e) {
+    e.addSkinFromFile("barkt", "assets/models/tree/bark.tga", 0.5f);
+    e.addSkinFromFile("leaf", "assets/models/tree/leaf.tga", 1.0f, true);
+    const int trunks[3] = {
+        e.loadModel("assets/models/tree/trunk_a.obj", 4.6f),
+        e.loadModel("assets/models/tree/trunk_b.obj", 4.6f),
+        e.loadModel("assets/models/tree/trunk_c.obj", 4.6f),
+    };
+    const int canopies[3] = {
+        e.loadModel("assets/models/tree/canopy_a.obj", 5.6f, 0.0f, true),
+        e.loadModel("assets/models/tree/canopy_b.obj", 5.6f, 0.0f, true),
+        e.loadModel("assets/models/tree/canopy_c.obj", 5.6f, 0.0f, true),
+    };
+    auto tree = [&](int variant, float x, float z) {
+        if (std::fabs(x) < 16 && std::fabs(z) < 16) return; // площадь и дороги чистые
+        float gy = e.groundY(x, z) - 0.05f;
+        float s = levelRand(0.85f, 1.3f), yaw = levelRand(0, 360);
+        e.placeTree(trunks[variant], canopies[variant], {x, gy, z}, s, yaw);
+    };
+    for (int i = 0; i < 170; i++) { // лесное кольцо
+        float ang = levelRand(0, 6.2832f);
+        float r = levelRand(135, 192);
+        tree((int)levelRand(0, 3), std::cos(ang) * r, std::sin(ang) * r);
+    }
+    const float groves[3][2] = {{95, 70}, {-90, -85}, {-105, 75}}; // рощи
+    for (auto& g : groves)
+        for (int i = 0; i < 22; i++)
+            tree((int)levelRand(0, 3), g[0] + levelRand(-22, 22), g[1] + levelRand(-22, 22));
+    for (int i = 0; i < 80; i++) { // одиночные деревья среди полей
+        float ang = levelRand(0, 6.2832f), r = levelRand(55, 130);
+        float x = std::cos(ang) * r, z = std::sin(ang) * r;
+        if (std::fabs(x) < 10 || std::fabs(z) < 10) continue; // дороги
+        tree((int)levelRand(0, 3), x, z);
+    }
+    for (int i = 0; i < 90; i++) { // деревья и кусты вокруг домов
+        float x = levelRand(-58, 58), z = levelRand(-64, 65);
+        if (std::fabs(x) < 10 || (std::fabs(x) < 18 && std::fabs(z) < 10)) continue;
+        tree((int)levelRand(0, 3), x, z);
+    }
+}
+
+static void genWeeds(Engine& e) {
+    for (int i = 0; i < 660; i++) {
+        float x = levelRand(-115, 115), z = levelRand(-115, 115);
+        if (std::fabs(x) < 4.1f || std::fabs(z) < 4.1f) continue;
+        float y = e.groundY(x, z) - 0.02f, h = levelRand(0.35f, 1.05f), w = h * levelRand(0.65f, 1.0f);
+        e.addQuad({x - w / 2, y, z}, {x + w / 2, y, z}, {x + w / 2, y + h, z}, {x - w / 2, y + h, z}, "weeds");
+        e.addQuad({x, y, z - w / 2}, {x, y, z + w / 2}, {x, y + h, z + w / 2}, {x, y + h, z - w / 2}, "weeds");
+    }
+    for (int i = 0; i < 1400; i++) {
+        float x = levelRand(-43, 43), z = levelRand(-62, 58);
+        if (std::fabs(x) < 3.7f || std::fabs(z) < 3.7f) continue;
+        float y = e.groundY(x, z) - 0.02f, h = levelRand(0.25f, 0.75f), w = h * 0.8f;
+        e.addQuad({x - w / 2, y, z}, {x + w / 2, y, z}, {x + w / 2, y + h, z}, {x - w / 2, y + h, z}, "weeds");
+        e.addQuad({x, y, z - w / 2}, {x, y, z + w / 2}, {x, y + h, z + w / 2}, {x, y + h, z - w / 2}, "weeds");
+    }
+}
+
+static void genJunk(Engine& e) {
+    for (int i = 0; i < 45; i++) {
+        float x = levelRand(-130, 130), z = levelRand(-130, 130);
+        if (std::fabs(x) < 12 && std::fabs(z) < 12) continue;
+        if (std::fabs(x) < 4 || std::fabs(z) < 4) continue; // дороги
+        float roll = levelRand(0, 1);
+        if (roll < 0.3f) { // бочка на боку
+            e.addCylinderX({x, e.groundY(x, z) + 0.56f, z}, 0.55f, 1.2f, 12, "rust", "metal");
+            e.addGroundShadow(x, z, 0.9f, 0.75f);
+        } else { // ящик / плита
+            float s = levelRand(1.0f, 2.2f);
+            e.addBox({x, e.groundY(x, z) + s / 2, z}, {s, s, s},
+                     roll < 0.65f ? "crate" : "concrete");
+        }
+    }
+}
+
 // Регистрирует таблицу `world` в данном Lua-стейте. Вызывается и для
 // основного скрипта уровня, и для каждого плагина (sandbox).
 void registerWorldApi(sol::state& lua, Engine& e) {
@@ -119,6 +273,17 @@ void registerWorldApi(sol::state& lua, Engine& e) {
         e.addSkinFromFile(name, path, uv, alphaTest);
     };
     world["sky"] = [&](const std::string& skin, float radius) { e.setSky(skin, radius); };
+
+    // --- мировые генераторы (уровни дергают их в том же порядке, что был в C++) ---
+    world["fenceRun"] = [&](float x0, float z0, float x1, float z1) {
+        genFenceRun(e, x0, z0, x1, z1);
+    };
+    world["bus"] = [&](float x, float z) { genBus(e, x, z); };
+    world["tower"] = [&](float x, float z) { genTower(e, x, z); };
+    world["poles"] = [&] { genPoles(e); };
+    world["trees"] = [&] { genTrees(e); };
+    world["weeds"] = [&] { genWeeds(e); };
+    world["junk"] = [&] { genJunk(e); };
 
     lua["world"] = world;
 }

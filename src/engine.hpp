@@ -3341,6 +3341,37 @@ private:
                      GL_RGBA, GL_UNSIGNED_BYTE, img.px.data());
     }
 
+public:
+    // Шаг 3: сериализация статической сцены в JSON (golden-master тест уровня).
+    // Пишет boxes_+colliders_ с сортировкой, порядок добавления не важен.
+    bool dumpScene(const char* path) const {
+        std::vector<std::string> lines;
+        auto skinName = [&](int id) -> std::string {
+            for (const auto& kv : skinNames_) if (kv.second == id) return kv.first;
+            return "#" + std::to_string(id);
+        };
+        auto push = [&](const char* kind, const Box& b) {
+            char buf[512];
+            std::snprintf(buf, sizeof buf,
+                "{\"kind\":\"%s\",\"pos\":[%.5f,%.5f,%.5f],\"size\":[%.5f,%.5f,%.5f],"
+                "\"skin\":\"%s\",\"collides\":%s}",
+                kind, b.pos.x, b.pos.y, b.pos.z, b.size.x, b.size.y, b.size.z,
+                skinName(b.skin).c_str(), b.collides ? "true" : "false");
+            lines.push_back(buf);
+        };
+        for (const auto& b : boxes_) push("box", b);
+        for (const auto& b : colliders_) push("collider", b);
+        std::sort(lines.begin(), lines.end());
+        FILE* f = std::fopen(path, "wb");
+        if (!f) return false;
+        std::fputs("[\n", f);
+        for (size_t i = 0; i < lines.size(); ++i)
+            std::fprintf(f, "  %s%s\n", lines[i].c_str(), i + 1 < lines.size() ? "," : "");
+        std::fputs("]\n", f);
+        std::fclose(f);
+        return true;
+    }
+
     std::vector<GLuint> skins_;
     bool previewMode_ = false;
     std::vector<float> skinUv_;
