@@ -14,12 +14,12 @@ SetCompressorDictSize 8
     !define OUTPUT "..\build\ZoneEngine-Setup-x64.exe"
 !endif
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZoneEngine"
-!define VERSION "1.0.0"
+!define VERSION "1.0.1"
 
 Name "ZoneEngine"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\ZoneEngine"
-VIProductVersion "1.0.0.0"
+VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "ZoneEngine"
 VIAddVersionKey "FileDescription" "ZoneEngine — Битва за деревню"
 VIAddVersionKey "FileVersion" "${VERSION}"

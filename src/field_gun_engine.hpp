@@ -85,7 +85,7 @@ inline bool Engine::updateFieldGun(float dt,Input& in) {
     }
     if (mountedGun_<0) return false;
     auto& gun=guns_[mountedGun_];
-    float turn=(float(in.right)-float(in.left))*dt*1.35f-in.mouseDX*.0023f;
+    float turn=(float(in.right)-float(in.left))*dt*1.35f+in.mouseDX*.0023f;
     float speed=(float(in.forward)-float(in.back))*(gun.howitzer ? 1.25f : 2.15f);
     FieldGun next=gun;
     next.yaw+=turn;

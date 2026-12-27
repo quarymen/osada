@@ -803,7 +803,7 @@ public:
         }
         if (in.switchView && !previewMode_) thirdPerson_=!thirdPerson_;
         const float sens = 0.0023f;
-        p.yaw -= in.mouseDX * sens;
+        p.yaw += in.mouseDX * sens;
         p.pitch -= in.mouseDY * sens;
         const float lim = 1.55f;
         if (p.pitch > lim) p.pitch = lim;
@@ -2262,7 +2262,7 @@ private:
         if (!t.driving) { supportTank(t); return; }
         t.scoped=in.scope;
         float sensitivity=t.scoped ? .00055f : .002f;
-        t.yaw-=in.mouseDX*sensitivity;
+        t.yaw+=in.mouseDX*sensitivity;
         t.pitch=std::clamp(t.pitch-in.mouseDY*sensitivity,-.16f,.39f);
         float speed=(in.forward?8.f:0.f)-(in.back?3.5f:0.f);
         float turn=(in.right?1.f:0.f)-(in.left?1.f:0.f);
