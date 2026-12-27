@@ -51,6 +51,15 @@ add_custom_command(TARGET zone-engine POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:zone-engine>/assets"
     VERBATIM)
+# Lua-контент: уровни, самотесты и плагины нужны рядом с бинарником.
+add_custom_command(TARGET zone-engine POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/levels" "$<TARGET_FILE_DIR:zone-engine>/levels"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts" "$<TARGET_FILE_DIR:zone-engine>/scripts"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugins" "$<TARGET_FILE_DIR:zone-engine>/plugins"
+    VERBATIM)
 # --- Юнит-тесты (Шаг 6): Catch2 amalgamated ---
 enable_testing()
 add_executable(unit_tests tests/unit/test_core.cpp third_party/catch2/catch_amalgamated.cpp src/lua_host.cpp)
@@ -60,7 +69,7 @@ target_link_libraries(unit_tests PRIVATE lua sol2)
 add_test(NAME unit COMMAND unit_tests)
 
 install(TARGETS zone-engine RUNTIME DESTINATION .)
-install(DIRECTORY assets DESTINATION .)
+install(DIRECTORY assets levels scripts plugins DESTINATION .)
 install(FILES CREDITS.md README.md DESTINATION .)
 if(WIN32)
     install(FILES $<TARGET_FILE:SDL2::SDL2> $<TARGET_FILE:SDL2_ttf::SDL2_ttf> DESTINATION .)
