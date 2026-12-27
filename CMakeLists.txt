@@ -51,6 +51,14 @@ add_custom_command(TARGET zone-engine POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:zone-engine>/assets"
     VERBATIM)
+# --- Юнит-тесты (Шаг 6): Catch2 amalgamated ---
+enable_testing()
+add_executable(unit_tests tests/unit/test_core.cpp third_party/catch2/catch_amalgamated.cpp src/lua_host.cpp)
+target_include_directories(unit_tests PRIVATE third_party/catch2 third_party/sol2/include src)
+target_compile_features(unit_tests PRIVATE cxx_std_17)
+target_link_libraries(unit_tests PRIVATE lua sol2)
+add_test(NAME unit COMMAND unit_tests)
+
 install(TARGETS zone-engine RUNTIME DESTINATION .)
 install(DIRECTORY assets DESTINATION .)
 install(FILES CREDITS.md README.md DESTINATION .)

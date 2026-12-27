@@ -1,0 +1,27 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build/native -j
+      - name: Unit tests (Catch2)
+        run: ctest --test-dir build/native --output-on-failure
+      - name: Selftest (deterministic headless run)
+        run: ZE_SELFTEST=1 ./build/native/zone-engine --frames 500
+      - name: Golden scene comparison
+        run: |
+          ZE_SELFTEST=1 ZE_DUMP_SCENE=actual.json ./build/native/zone-engine --frames 30
+          python3 tools/compare_scene.py actual.json tests/golden/village_scene.json
+      - name: Lua integration tests
+        run: sh tests/lua/run_tests.sh
+      - name: Plugin sandbox tests
+        run: |
+          ZE_PLUGINS_DIR=tests/plugins ZE_SELFTEST=1 ./build/native/zone-engine --frames 500
