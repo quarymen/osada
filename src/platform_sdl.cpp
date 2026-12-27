@@ -240,12 +240,14 @@ int platformRun(const PlatformOptions& opts) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) return error("SDL video");
     std::string shot;
     if (opts.screenshotPath) shot = fs::absolute(fs::u8path(opts.screenshotPath)).u8string();
-    // Launching from Explorer or a desktop shortcut can change the working directory.
+    // Keep project-relative level and plugin paths when launched from the
+    // project root. Desktop shortcuts may start outside the game directory.
     if (char* base = SDL_GetBasePath()) {
         std::error_code ec;
         auto dir = fs::u8path(base);
         SDL_free(base);
-        if (fs::exists(dir / "assets", ec)) fs::current_path(dir, ec);
+        if (!fs::exists("assets", ec) && fs::exists(dir / "assets", ec))
+            fs::current_path(dir, ec);
     }
     if (TTF_Init() != 0) return error("SDL_ttf");
     font = TTF_OpenFont("assets/fonts/DejaVuSans-Bold.ttf", 40);

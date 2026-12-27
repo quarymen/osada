@@ -28,6 +28,8 @@ public:
     // Дома (сквозной контекст одного строения)
     virtual void beginHouse(Vec3 base, float width, float depth, float height) = 0;
     virtual void addFoundation(Vec3 center, Vec3 size) = 0;
+    virtual void addStep(Vec3 center, Vec3 size) = 0;
+    virtual void addRoofSheet(Vec3 eave, Vec3 ridge, float width, int panel) = 0;
     virtual void endHouse() = 0;
     virtual void setRoofSide(int side) = 0;
 

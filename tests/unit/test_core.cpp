@@ -48,6 +48,8 @@ struct FakeScene : IScene {
     void addGlassPane(const Vec3&, const Vec3&, const Vec3&, const Vec3&) override {}
     void beginHouse(Vec3, float, float, float) override { log.push_back({"begin", {}, {}}); }
     void addFoundation(Vec3 c, Vec3 s) override { log.push_back({"found", c, s}); }
+    void addStep(Vec3 c, Vec3 s) override { log.push_back({"step", c, s}); }
+    void addRoofSheet(Vec3 a, Vec3 b, float, int) override { log.push_back({"roof", a, b}); }
     void endHouse() override { log.push_back({"end", {}, {}}); }
     void setRoofSide(int) override {}
     float groundY(float, float) const override { return ground; }
@@ -62,6 +64,10 @@ TEST_CASE("house builds through IScene only", "[scene]") {
     REQUIRE_FALSE(scene.log.empty());
     REQUIRE(scene.log.front().fn == "begin");
     REQUIRE(scene.log.back().fn == "end");
+    REQUIRE(std::count_if(scene.log.begin(), scene.log.end(),
+        [](const FakeScene::Rec& r) { return r.fn == "step"; }) == 2);
+    REQUIRE(std::count_if(scene.log.begin(), scene.log.end(),
+        [](const FakeScene::Rec& r) { return r.fn == "roof"; }) == 12);
     auto boxes = std::count_if(scene.log.begin(), scene.log.end(),
                                [](const FakeScene::Rec& r) { return r.fn == "box"; });
     REQUIRE(boxes > 10); // стены, окна, крыша — дом из многих деталей

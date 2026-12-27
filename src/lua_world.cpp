@@ -165,23 +165,6 @@ static void genTrees(Engine& e) {
     }
 }
 
-static void genWeeds(Engine& e) {
-    for (int i = 0; i < 660; i++) {
-        float x = levelRand(-115, 115), z = levelRand(-115, 115);
-        if (std::fabs(x) < 4.1f || std::fabs(z) < 4.1f) continue;
-        float y = e.groundY(x, z) - 0.02f, h = levelRand(0.35f, 1.05f), w = h * levelRand(0.65f, 1.0f);
-        e.addQuad({x - w / 2, y, z}, {x + w / 2, y, z}, {x + w / 2, y + h, z}, {x - w / 2, y + h, z}, "weeds");
-        e.addQuad({x, y, z - w / 2}, {x, y, z + w / 2}, {x, y + h, z + w / 2}, {x, y + h, z - w / 2}, "weeds");
-    }
-    for (int i = 0; i < 1400; i++) {
-        float x = levelRand(-43, 43), z = levelRand(-62, 58);
-        if (std::fabs(x) < 3.7f || std::fabs(z) < 3.7f) continue;
-        float y = e.groundY(x, z) - 0.02f, h = levelRand(0.25f, 0.75f), w = h * 0.8f;
-        e.addQuad({x - w / 2, y, z}, {x + w / 2, y, z}, {x + w / 2, y + h, z}, {x - w / 2, y + h, z}, "weeds");
-        e.addQuad({x, y, z - w / 2}, {x, y, z + w / 2}, {x, y + h, z + w / 2}, {x, y + h, z - w / 2}, "weeds");
-    }
-}
-
 static void genJunk(Engine& e) {
     for (int i = 0; i < 45; i++) {
         float x = levelRand(-130, 130), z = levelRand(-130, 130);
@@ -284,7 +267,7 @@ void registerWorldApi(sol::state& lua, Engine& e) {
     world["tower"] = [&](float x, float z) { genTower(e, x, z); };
     world["poles"] = [&] { genPoles(e); };
     world["trees"] = [&] { genTrees(e); };
-    world["weeds"] = [&] { genWeeds(e); };
+    world["weeds"] = [&] { e.addGroundCover(); };
     world["junk"] = [&] { genJunk(e); };
 
     lua["world"] = world;

@@ -102,8 +102,7 @@ inline void buildHouse(IScene& engine, float cx, float cz, float w, float d, flo
         engine.addBox({wx+side*0.24f,gh+1.03f,wz},{0.18f,0.12f,gap+0.22f},"concrete",false);
         engine.addBox({wx+side*0.24f,gh+h-0.63f,wz},{0.14f,0.12f,gap+0.18f},"blue_wood",false);
     }
-    // Grey weathered sheets. Each slope is a single plane; narrow raised seams
-    // mark sheet joints, while timber supports sit beneath the covering.
+    // Each corrugated panel stays a separate piece for roof damage.
     float e = 0.48f, ridge = gh + h + 2.35f, edge = gh + h - 0.04f;
     float roofHalf=w/2+e, roofDepth=d+2*e;
     for (int side = -1; side <= 1; side += 2) {
@@ -113,14 +112,7 @@ inline void buildHouse(IScene& engine, float cx, float cz, float w, float d, flo
             if (variant%4==1 && side==1 && panel==3) continue;
             float za=cz-d/2-e+roofDepth*panel/sheets;
             float zb=cz-d/2-e+roofDepth*(panel+1)/sheets;
-            engine.addQuad({cx+side*roofHalf,edge,za},{cx,ridge,za},
-                           {cx,ridge,zb},{cx+side*roofHalf,edge,zb},"roof_sheet");
-            if (panel>0 && !(variant%4==1 && side==1 && panel==4)) {
-                engine.addQuad({cx+side*roofHalf,edge+0.027f,za-0.025f},
-                               {cx,ridge+0.027f,za-0.025f},
-                               {cx,ridge+0.027f,za+0.025f},
-                               {cx+side*roofHalf,edge+0.027f,za+0.025f},"roof_sheet");
-            }
+            engine.addRoofSheet({cx+side*roofHalf,edge,za},{cx,ridge,za},zb-za,panel);
         }
         for (int r=0;r<=5;r++) {
             float zz=cz-d/2-e+roofDepth*r/5;
@@ -200,25 +192,24 @@ inline void buildHouse(IScene& engine, float cx, float cz, float w, float d, flo
         engine.addBox({cx+side*1.32f,gh+0.24f,canopyZ},
                       {0.23f,0.28f,0.23f},"concrete",false);
     }
-    engine.addBox({cx,gh-0.10f,cz-d/2-0.98f},{2.9f,0.68f,1.64f},"concrete",false);
-    engine.addBox({cx,gh-0.21f,cz-d/2-2.02f},{2.25f,0.45f,0.55f},"concrete",false);
+    engine.addStep({cx,gh+0.07f,cz-d/2-0.98f},{2.9f,0.22f,1.64f});
+    engine.addStep({cx,gh+0.04f,cz-d/2-2.02f},{2.25f,0.10f,0.55f});
     engine.addBox({cx-1.35f,gh+0.86f,cz-d/2-1.04f},
                   {0.08f,0.09f,1.20f},"blue_wood",false);
     for (int p=0;p<3;p++)
         engine.addBox({cx-1.35f,gh+0.54f,cz-d/2-0.58f-p*0.43f},
                       {0.07f,0.67f,0.07f},"blue_wood",false);
-    if (variant!=6)
-        engine.addBox({cx,gh+1.02f,cz-d/2-0.24f}, {1.25f,2.04f,0.07f}, "dark", false);
     engine.addBox({cx,gh+2.11f,cz-d/2-0.29f}, {1.6f,0.09f,0.13f}, "blue_wood", false);
     for (int jamb : {-1,1})
         engine.addBox({cx+jamb*0.77f,gh+1.07f,cz-d/2-0.30f},
                       {0.11f,2.13f,0.13f},"blue_wood",false);
-    if (variant%3==0 && variant!=6) {
-        // A few entrances have warped wooden doors left ajar.
-        engine.addQuad({cx-0.6f,gh+0.12f,cz-d/2-0.32f},
-                       {cx+0.36f,gh+0.12f,cz-d/2-0.88f},
-                       {cx+0.36f,gh+1.9f,cz-d/2-0.88f},
-                       {cx-0.6f,gh+1.9f,cz-d/2-0.32f},"blue_wood");
+    if (variant!=6) {
+        // The leaf swings outward against the jamb, leaving the full doorway clear.
+        float hinge=cx-.71f, doorZ=cz-d/2-.91f;
+        engine.addBox({hinge,gh+1.09f,doorZ},{.065f,1.81f,1.23f},"blue_wood",false);
+        for (float y : {.36f,1.74f})
+            engine.addBox({hinge+.04f,gh+y,doorZ+.52f},{.025f,.12f,.22f},"metal",false);
+        engine.addBox({hinge+.07f,gh+1.02f,doorZ-.48f},{.11f,.05f,.06f},"metal",false);
     }
     for (int side = -1; side <= 1; side += 2) {
         float x = cx + side * (w/2+0.22f);

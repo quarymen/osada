@@ -9,7 +9,7 @@ struct House {
         Mesh surface;
         bool masonry=false, glass=false, roof=false, gone=false;
         int roofSide=0;
-        bool alongX=false;
+        bool alongX=false, step=false;
     };
     Vec3 center;
     float width, depth, height;
@@ -18,11 +18,20 @@ struct House {
     Mesh windows;
     std::vector<Box> collision;
     std::vector<Box> obstacles;
+    std::vector<Box> steps;
     Mesh fractures;
 
     House(Vec3 c,float w,float d,float h) : center(c),width(w),depth(d),height(h) {
         windows.mode=GL_TRIANGLES;
     }
+
+    bool contains(Vec3 point, float margin=0) const {
+        return std::abs(point.x-center.x)<width*.5f+margin &&
+               std::abs(point.z-center.z)<depth*.5f+margin &&
+               point.y>=center.y-.1f && point.y<center.y+height;
+    }
+
+    Vec3 entrance() const { return center-Vec3{0,0,depth*.5f}; }
 
     void addWall(Box wall) {
         bool alongX=wall.size.x>wall.size.z;
@@ -73,11 +82,13 @@ struct House {
         windows.clear();
         collision.clear();
         obstacles.clear();
+        steps.clear();
         for (const Piece& piece : pieces) {
             if (piece.gone) continue;
             const Box& box=piece.bounds;
             if (box.collides) collision.push_back(box);
-            if (box.collides || piece.surface.v.empty()) obstacles.push_back(box);
+            if (piece.step) steps.push_back(box);
+            else if (box.collides || piece.surface.v.empty()) obstacles.push_back(box);
             Mesh& mesh=piece.glass ? windows : opaque[box.skin];
             mesh.mode=GL_TRIANGLES;
             if (!piece.surface.v.empty()) {

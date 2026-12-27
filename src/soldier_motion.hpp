@@ -8,7 +8,7 @@ inline void Engine::integrateSoldier(Soldier& soldier,float dt) {
     if (dt<=0) return;
     if (!soldier.health) {
         soldier.velocity={};
-        soldier.feet.y=groundY(soldier.feet.x,soldier.feet.z)+.035f;
+        soldier.feet.y=walkingHeight(soldier.feet.x,soldier.feet.z)+.035f;
         return;
     }
     Vec3 previous=soldier.feet;
@@ -47,23 +47,23 @@ inline void Engine::integrateSoldier(Soldier& soldier,float dt) {
             soldier.direction*=-1;
         }
     } else soldier.blockedTime=0;
-    float floor=groundY(next.x,next.z)+.035f;
+    float floor=walkingHeight(next.x,next.z)+.035f;
     float distance=std::hypot(next.x-previous.x,next.z-previous.z);
     // Step over shallow bumps. A steep lip needs a jump before the feet cross it.
-    float rise=floor-groundY(previous.x,previous.z)-.035f;
-    if (soldier.grounded && distance>0 && rise>distance*.95f+.025f) {
+    float rise=floor-walkingHeight(previous.x,previous.z)-.035f;
+    if (soldier.grounded && distance>0 && rise>std::max(.19f,distance*.95f+.025f)) {
         if (soldier.pose.stance<.65f && floor-previous.y<.24f) {
             soldier.grounded=false;
             soldier.verticalSpeed=5.1f;
         } else {
             next=previous;
-            floor=groundY(previous.x,previous.z)+.035f;
+            floor=walkingHeight(previous.x,previous.z)+.035f;
         }
     }
     soldier.velocity=(next-previous)*(1.f/dt);
     soldier.feet=next;
     soldier.landing=std::max(0.f,soldier.landing-dt*3.5f);
-    if (soldier.grounded && std::abs(floor-previous.y)<.055f+distance*.8f) {
+    if (soldier.grounded && std::abs(floor-previous.y)<std::max(.19f,.055f+distance*.8f)) {
         soldier.feet.y=floor;
         soldier.verticalSpeed=0;
     } else {
@@ -92,7 +92,7 @@ inline void Engine::updateFootwork(Soldier& soldier,float dt) {
     float speed=std::sqrt(dot(soldier.velocity,soldier.velocity));
     float crouch=soldier.pose.crouch(), prone=soldier.pose.prone();
     auto floor=[&](Vec3 pos) {
-        pos.y=groundY(pos.x,pos.z)+.035f;
+        pos.y=walkingHeight(pos.x,pos.z)+.035f;
         return pos;
     };
     auto neutral=[&](int i) {
