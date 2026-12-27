@@ -14,6 +14,8 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <filesystem>
+#include <algorithm>
 
 namespace ze {
 
@@ -293,6 +295,67 @@ bool loadLevel(Engine& e, const char* path, std::string* err) {
     g_levelRng = 12345; // как g_rng=12345 в gameInit до раскладки карты
     e.luaHost().bind([&](sol::state& s) { registerWorldApi(s, e); });
     return e.luaHost().runFile(path, err);
+}
+
+// ---------------------------------------------------------------------------
+// Плагины (Шаг 4): plugins/<name>/plugin.lua — отдельный sandbox-стейт на плагин.
+int loadPlugins(Engine& e, LuaHost& host, const char* dir) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec)) return 0; // папки нет — плагинов нет
+    int loaded = 0;
+    std::vector<fs::path> manifests;
+    for (auto& entry : fs::directory_iterator(dir, ec)) {
+        if (!entry.is_directory(ec)) continue;
+        fs::path manifest = entry.path() / "plugin.lua";
+        if (fs::exists(manifest, ec)) manifests.push_back(manifest);
+    }
+    std::sort(manifests.begin(), manifests.end()); // стабильный порядок загрузки
+    for (const auto& manifest : manifests) {
+        const size_t idx = host.addPluginState();
+        host.bindPlugin(idx, [&](sol::state& s) { registerWorldApi(s, e); });
+        std::string err;
+        host.bindPlugin(idx, [&](sol::state& s) {
+            sol::load_result f = s.load_file(manifest.string());
+            if (!f.valid()) { err = std::string("load: ") + sol::error(f).what(); return; }
+            sol::protected_function_result r = f();
+            if (!r.valid()) err = std::string("run: ") + sol::error(r).what();
+        });
+        if (!err.empty()) {
+            std::fprintf(stderr, "plugin %s FAILED: %s (skipped)\n",
+                         manifest.parent_path().filename().string().c_str(), err.c_str());
+            continue;
+        }
+        host.bindPlugin(idx, [](sol::state& s) { // sandbox: убрать io/os, если пробрались
+            sol::object os = s["os"], io = s["io"], pkg = s["package"];
+            if (os.valid()) s["os"] = sol::nil;
+            if (io.valid()) s["io"] = sol::nil;
+            if (pkg.valid()) s["package"] = sol::nil;
+        });
+        host.pluginCallOne(idx, "init"); // init(world) — только что загруженного
+        ++loaded;
+        std::fprintf(stderr, "plugin loaded: %s\n",
+                     manifest.parent_path().filename().string().c_str());
+    }
+    return loaded;
+}
+
+// Доставить событие всем живым плагинам (таблица собирается в каждом стейте).
+void pushEventToPlugins(LuaHost& host, const GameEvent& ev) {
+    static const char* names[] = {"kill", "pickup", "victory", "defeat"};
+    for (int i = 0; i < host.pluginCount(); ++i) {
+        host.bindPlugin((size_t)i, [&](sol::state& s) {
+            sol::object fn = s["on_event"];
+            if (fn.get_type() != sol::type::function) return;
+            sol::table t = s.create_table();
+            t["type"] = names[ev.type];
+            t["x"] = ev.pos.x; t["y"] = ev.pos.y; t["z"] = ev.pos.z;
+            t["value"] = ev.value; t["kind"] = ev.kind;
+            sol::protected_function_result r = s["on_event"](t);
+            if (!r.valid()) std::fprintf(stderr, "plugin on_event error: %s\n",
+                                         sol::error(r).what());
+        });
+    }
 }
 
 } // namespace ze

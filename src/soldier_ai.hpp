@@ -55,7 +55,10 @@ inline Soldier* Engine::traceSoldiers(Vec3 origin,Vec3 direction,float& range,bo
 }
 
 inline void Engine::hitSoldier(Soldier& soldier,int damage) {
+    const bool wasAlive = soldier.health > 0;
     soldier.damage(damage);
+    if (wasAlive && soldier.health <= 0)
+        emitEvent({GameEvent::Kill, soldier.feet, damage, (int)soldier.role});
     soldier.pressure=3.2f;
     soldier.decision=0;
     soldier.alert=6;

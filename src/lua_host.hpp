@@ -30,6 +30,7 @@ public:
     // Вызвать fn(init/update/on_event) во всех плагинах, где она есть.
     // Ошибки пишутся в stderr, плагин отключается (markPluginDisabled), игра живёт.
     void pluginCall(const char* fnName);
+    void pluginCallOne(size_t index, const char* fnName); // init одного плагина
     void pluginUpdate(float dt);
 
     // Шаблонные методы — реализация в lua_host_bind.inl (нужен sol/sol.hpp).

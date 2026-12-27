@@ -18,6 +18,15 @@
 
 namespace ze {
 
+// Событие геймплея для плагинов (Шаг 4). POD — мост в Lua строит lua_world.cpp.
+struct GameEvent {
+    enum Type { Kill, Pickup, Victory, Defeat };
+    Type type;
+    Vec3 pos{0, 0, 0};
+    int value = 0;      // урон/очки/слот предмета — по смыслу события
+    int kind = 0;       // подтип (Item::Kind для Pickup)
+};
+
 // Static axis-aligned box. Center position, full size.
 struct Box {
     Vec3 pos, size;
@@ -128,6 +137,15 @@ public:
 
     // Шаг 1: скриптовый хост. Через него (шаг 2+) грузятся уровни и плагины.
     LuaHost& luaHost() { return luaHost_; }
+
+    // Шаг 4: очередь событий для плагинов. emit внутри движка, drain — снаружи.
+    void emitEvent(const GameEvent& ev) { eventQueue_.push_back(ev); }
+    bool pollEvent(GameEvent* out) {
+        if (eventQueue_.empty()) return false;
+        *out = eventQueue_.front();
+        eventQueue_.pop_front();
+        return true;
+    }
     void placeTank(float x, float z, float degrees) {
         tank_.present=true;
         tank_.pos={x,groundY(x,z)+.035f,z};
@@ -1372,7 +1390,10 @@ private:
                 int slot=(int)item.kind;
                 inventory_[slot].reserve+=item.rounds+item.reserve;
                 item.rounds=item.reserve=0;
-                if (owned_[slot]) pickups_.erase(pickups_.begin()+index);
+                if (owned_[slot]) {
+                    emitEvent({GameEvent::Pickup, player_.pos, item.rounds, (int)item.kind});
+                    pickups_.erase(pickups_.begin()+index);
+                }
                 playWeaponSound(WeaponSound::Empty);
             }
         }
@@ -1387,6 +1408,7 @@ private:
             int index=nearestPickup();
             if (index>=0) {
                 Equipment item=pickups_[index].item;
+                emitEvent({GameEvent::Pickup, player_.pos, item.rounds, (int)item.kind});
                 pickups_.erase(pickups_.begin()+index);
                 int slot=(int)item.kind;
                 item.reserve+=inventory_[slot].reserve;
@@ -3379,6 +3401,7 @@ public:
     std::map<std::string, int> skinNames_;
     std::vector<Box> boxes_, colliders_;
     LuaHost luaHost_;
+    std::deque<GameEvent> eventQueue_;
     std::vector<Mesh> baked_, detail_;
     Mesh floor_, viewModel_, viewModelObj_, sky_, terrain_, shadowCore_, shadowEdge_, glass_;
     CharacterMeshes avatarMeshes_=makeCharacterMeshes();

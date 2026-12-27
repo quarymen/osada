@@ -75,6 +75,22 @@ void LuaHost::pluginCall(const char* fnName) {
     }
 }
 
+void LuaHost::pluginCallOne(size_t index, const char* fnName) {
+    if (index >= impl_->plugins.size() || impl_->pluginDisabled[index]) return;
+    sol::state& s = *impl_->plugins[index];
+    sol::object fn = s[fnName];
+    if (fn.get_type() != sol::type::function) return;
+    sol::object world = s["world"];
+    sol::protected_function_result r =
+        world.valid() ? s[fnName](world) : s[fnName]();
+    if (!r.valid()) {
+        sol::error e = r;
+        std::fprintf(stderr, "lua plugin %zu '%s' error: %s (plugin disabled)\n",
+                     index, fnName, e.what());
+        impl_->pluginDisabled[index] = true;
+    }
+}
+
 void LuaHost::pluginUpdate(float dt) {
     for (size_t i = 0; i < impl_->plugins.size(); ++i) {
         if (impl_->pluginDisabled[i]) continue;
