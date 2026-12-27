@@ -87,7 +87,8 @@ inline bool Engine::soldierCanStand(float x,float z) const {
                std::abs(box.pos.z-z)<box.size.z*.5f+.31f &&
                box.pos.y-box.size.y*.5f<1.8f && box.pos.y+box.size.y*.5f>0;
     };
-    for (const auto& box : boxes_) if (blocked(box)) return false;
+    // Foundations and porch steps support the feet. Only solid walls, frames
+    // and other vertical obstacles should close a navigation edge.
     for (const auto& box : colliders_) if (blocked(box)) return false;
     for (const auto& house : houses_) {
         if (std::abs(house.center.x-x)>house.width*.5f+2 ||

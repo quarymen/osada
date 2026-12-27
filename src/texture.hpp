@@ -35,7 +35,7 @@ inline bool saveTGA(const std::string& path, int w, int h, const unsigned char* 
 
 // Minimal TGA reader: uncompressed (type 2) or RLE (type 10) true-color,
 // 24/32-bit, любой origin.
-inline bool loadTGA(const std::string& path, Image& img) {
+inline bool loadTGA(const std::string& path, Image& img, bool binaryAlpha = true) {
     FILE* f = std::fopen(path.c_str(), "rb");
     if (!f) return false;
     unsigned char h[18];
@@ -92,7 +92,7 @@ inline bool loadTGA(const std::string& path, Image& img) {
             d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; // BGR -> RGB
             // Усиление альфы: только 0 или 255, иначе мипы «съедают» листву
             // на расстоянии и карточки превращаются в тонкие полосы.
-            d[3] = step == 3 ? 255 : (s[3] >= 128 ? 255 : 0);
+            d[3] = step == 3 ? 255 : !binaryAlpha ? s[3] : (s[3] >= 128 ? 255 : 0);
         }
     }
     return true;
@@ -162,28 +162,22 @@ inline Image makePlankSkin(int size, unsigned char r, unsigned char g, unsigned 
 }
 
 // Small transparent weed clump for crossed cards in the terrain.
-inline Image makeWeedSkin(int size = 128) {
-    Image img;
-    img.w = img.h = size;
-    img.hasAlpha = true;
-    img.px.assign((size_t)size * size * 4, 0);
-    unsigned seed = 3921;
-    for (int blade = 0; blade < 34; blade++) {
-        int base = size/2 + (int)(skinRand(seed)%65)-32;
-        int tip = base + (int)(skinRand(seed)%51)-25;
-        int height = size/3 + (int)(skinRand(seed)%(size/2));
-        int width = 2 + (int)(skinRand(seed)%4);
-        int shade = (int)(skinRand(seed)%40);
-        for (int y = size-1; y >= size-height; y--) {
-            float t = (float)(size-1-y)/height;
-            int x = (int)(base*(1-t*t)+tip*t*t);
-            int half = std::max(1,(int)(width*(1-t)));
-            for (int dx=-half; dx<=half; dx++) {
-                if (x+dx<0 || x+dx>=size || y<0) continue;
-                unsigned char* p=&img.px[((size_t)y*size+x+dx)*4];
-                p[0]=(unsigned char)(65+shade); p[1]=(unsigned char)(69+shade);
-                p[2]=(unsigned char)(42+shade/2); p[3]=255;
-            }
+// Blade color varies across the strip and fades to a dark root at v=0.
+inline Image makeGrassSkin() {
+    Image img{128,128,false,{}};
+    img.px.resize(img.w*img.h*4);
+    unsigned seed=3921;
+    for (int x=0;x<img.w;x++) {
+        float dry=.5f+.45f*std::sin(x*.14f);
+        float shade=.86f+float(skinRand(seed)%30)/100.f;
+        for (int y=0;y<img.h;y++) {
+            float t=float(y)/(img.h-1);
+            float light=shade*(.42f+.66f*t);
+            auto* p=&img.px[(y*img.w+x)*4];
+            p[0]=(61+dry*86)*light;
+            p[1]=(82+dry*42)*light;
+            p[2]=(38+dry*23)*light;
+            p[3]=255;
         }
     }
     return img;

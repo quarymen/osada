@@ -37,7 +37,11 @@ void gameInit(int w, int h) {
                 img.px[i+1]=(unsigned char)(img.px[i+1]*0.82f);
                 img.px[i+2]=(unsigned char)(img.px[i+2]*0.75f);
             }
-        g_eng->addSkin(name, img, uv);
+        Image surface;
+        std::string mapPath(file);
+        mapPath.replace(mapPath.size()-4,4,"_pbr.tga");
+        bool mapped=loadTGA(mapPath,surface,false);
+        g_eng->addSkin(name, img, uv, false, mapped ? &surface : nullptr);
     };
     texOr("grass",    "assets/skins/terrain.tga",  0.33f, makeNoiseSkin(128, 96, 118, 62, 22, 101));
     texOr("dirt",     "assets/skins/dirt.tga",     0.40f, makeNoiseSkin(128, 116, 92, 62, 18, 111));
@@ -68,7 +72,7 @@ void gameInit(int w, int h) {
     g_eng->addSkin("glass",glass,0.65f);
     if (g_housePreview || g_characterPreview)
         g_eng->addSkin("preview_ground", makeNoiseSkin(128, 78, 80, 77, 5, 1940), 0.25f);
-    g_eng->addSkin("weeds", makeWeedSkin(), 1.0f, true);
+    g_eng->addSkin("grass_blades", makeGrassSkin());
     g_eng->addSkin("gunmetal", makeNoiseSkin(128, 88, 88, 86, 8, 707));
     Image jacket=makeNoiseSkin(256,79,85,62,12,7701);
     unsigned camoSeed=8017;
@@ -296,21 +300,7 @@ void gameInit(int w, int h) {
         tree((int)frand(0,3),x,z);
     }
 
-    // Low weeds in several sizes break up the bare, repeating terrain texture.
-    for (int i = 0; i < 660; i++) {
-        float x = frand(-115,115), z = frand(-115,115);
-        if (std::fabs(x)<4.1f || std::fabs(z)<4.1f) continue;
-        float y = gy(x,z)-0.02f, h = frand(0.35f,1.05f), w = h*frand(0.65f,1.0f);
-        g_eng->addQuad({x-w/2,y,z}, {x+w/2,y,z}, {x+w/2,y+h,z}, {x-w/2,y+h,z}, "weeds");
-        g_eng->addQuad({x,y,z-w/2}, {x,y,z+w/2}, {x,y+h,z+w/2}, {x,y+h,z-w/2}, "weeds");
-    }
-    for (int i = 0; i < 1400; i++) {
-        float x=frand(-43,43), z=frand(-62,58);
-        if (std::fabs(x)<3.7f || std::fabs(z)<3.7f) continue;
-        float y=gy(x,z)-0.02f, h=frand(0.25f,0.75f), w=h*0.8f;
-        g_eng->addQuad({x-w/2,y,z}, {x+w/2,y,z}, {x+w/2,y+h,z}, {x-w/2,y+h,z}, "weeds");
-        g_eng->addQuad({x,y,z-w/2}, {x,y,z+w/2}, {x,y+h,z+w/2}, {x,y+h,z-w/2}, "weeds");
-    }
+    g_eng->addGroundCover();
 
     // --- Разбросанный хлам Зоны ---
     for (int i = 0; i < 45; i++) {

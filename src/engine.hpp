@@ -1,7 +1,11 @@
 #pragma once
 #ifdef __APPLE__
 #include <OpenGL/gl.h>
+#include <OpenGL/glext.h>
 #else
+#ifndef _WIN32
+#define GL_GLEXT_PROTOTYPES
+#endif
 #include <SDL_opengl.h>
 #endif
 #include <cstdlib>
@@ -14,6 +18,7 @@
 #include "math.hpp"
 #include "platform.hpp"
 #include "texture.hpp"
+#include "materials.hpp"
 
 namespace ze {
 
@@ -159,16 +164,28 @@ public:
     // alphaTest=true включает альфа-отсев (листва на карточках): непрозрачны
     // только пиксели с alpha > 0.4, грани карточек не отсекаются.
     int addSkin(const std::string& name, const Image& img, float uvScale = 0.25f,
-                bool alphaTest = false) {
-        GLuint tex = 0;
-        glGenTextures(1, &tex);
-        glBindTexture(GL_TEXTURE_2D, tex);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        gluBuild2DMipmapsCompat(img);
-        skins_.push_back(tex);
+                bool alphaTest = false, const Image* surface = nullptr) {
+        skins_.push_back(uploadTexture(img));
+        Material material;
+        if (shader_.init()) {
+            if (name=="gunmetal" || name=="tank_trim" || name=="track") material.metal=.62f;
+            if (name=="metal") material.metal=.42f;
+            if (name=="gold") material.metal=.85f;
+            if (name=="roof_sheet" || name=="brick") material.relief=.72f;
+            if (name=="dirt" || name=="grass") {
+                material.relief=.86f;
+                material.variation=1.1f;
+            }
+            if (surface) {
+                material.surface=uploadTexture(*surface);
+            } else if (alphaTest || name=="sky" || name=="glass") {
+                material.surface=uploadTexture({1,1,false,{128,128,220,255}});
+            } else {
+                float roughness=material.metal>0 ? .43f : name=="armor" ? .62f : .82f;
+                material.surface=uploadTexture(surfaceFromColor(img,roughness,.9f));
+            }
+        }
+        materials_.push_back(material);
         skinUv_.push_back(uvScale);
         alphaSkin_.push_back(alphaTest ? 1 : 0);
         skinNames_[name] = (int)skins_.size() - 1;
@@ -197,11 +214,18 @@ public:
         int skin=skinId("concrete");
         if (skin>=0) boxes_.push_back({center,size,skin,false});
     }
+    void addStep(Vec3 center, Vec3 size) {
+        int skin=skinId("concrete");
+        if (!building_ || skin<0) return;
+        building_->pieces.push_back({{center,size,skin,false}});
+        building_->pieces.back().step=true;
+    }
     void endHouse() {
         building_->rebuild(skinUv_,skinId("brick"));
         building_=nullptr;
     }
     void setRoofSide(int side) { roofSide_=side; }
+    void addRoofSheet(Vec3 eave, Vec3 ridge, float width, int panel);
 
     void addBox(const Vec3& center, const Vec3& size, const std::string& skin, bool collides = true) {
         int id = skinId(skin);
@@ -398,6 +422,22 @@ public:
         return elevation+std::max(-1.5f,change);
     }
 
+    // The foundation and porch are support surfaces for walkers. Their
+    // visible top is above the terrain used by the vehicle suspension.
+    float walkingHeight(float x,float z) const {
+        float y=groundY(x,z);
+        for (const auto& house : houses_) {
+            float dx=std::abs(x-house.center.x), dz=z-house.center.z;
+            if (dx<house.width*.5f-.35f && std::abs(dz)<house.depth*.5f-.35f)
+                return std::max(y,house.center.y+.18f);
+            if (dx>1.5f || dz>0 || dz<-house.depth*.5f-2.4f) continue;
+            for (const auto& step : house.steps)
+                if (std::abs(x-step.pos.x)<step.size.x*.5f && std::abs(z-step.pos.z)<step.size.z*.5f)
+                    y=std::max(y,step.pos.y+step.size.y*.5f);
+        }
+        return y;
+    }
+
     float baseGround(float x, float z) const {
         if (heightmap_.empty()) return 0.0f;
         float u = (x + terrainHalf_) / (2 * terrainHalf_) * terrainCells_;
@@ -411,6 +451,7 @@ public:
                (a[N] * (1 - fx) + a[N + 1] * fx) * fz;
     }
 
+    void addGroundCover();
     // Road strips are sampled at the same spacing as the crater tiles.
     void addRoads() {
         roads_.clear();
@@ -440,6 +481,7 @@ public:
     }
 
     void refreshGround(Vec3 center,float radius) {
+        clearGroundCover(center,radius);
         float step=2*terrainHalf_/terrainCells_;
         auto index=[&](float x) {
             return std::clamp((int)std::floor((x+terrainHalf_)/step),0,terrainCells_-1);
@@ -665,6 +707,7 @@ public:
     }
 
     void rebuildVegetation() {
+        shadowsDirty_=true;
         vegetation_.clear();
         for (const auto& fence : fences_) {
             if (fence.broken) continue;
@@ -853,7 +896,7 @@ public:
         }
         p.grounded = false;
         moveAxis(p, 1, p.vel.y * dt);
-        float gh = groundY(p.pos.x, p.pos.z);
+        float gh = walkingHeight(p.pos.x, p.pos.z);
         if (p.pos.y - p.half.y < gh) { // поверхность холма
             p.pos.y = gh + p.half.y;
             p.vel.y = 0;
@@ -879,6 +922,11 @@ public:
     // --- Rendering -----------------------------------------------------------------
     void render(int w, int h, bool paused,Screen screen=Screen::Battle,int hover=0) {
         aspect_ = (float)w/h;
+        const float lightDir[4] = {0.42f, 0.7f, -0.55f, 0.0f};
+        if (shadowsDirty_) {
+            bakeShadows(normalize({lightDir[0],lightDir[1],lightDir[2]}));
+            shadowsDirty_=false;
+        }
         const float sky[4] = {0.49f, 0.51f, 0.53f, 1.0f};
         glViewport(0, 0, w, h);
         glClearColor(sky[0], sky[1], sky[2], 1.0f);
@@ -896,7 +944,6 @@ public:
         glFogf(GL_FOG_DENSITY, 0.0075f);
         glFogfv(GL_FOG_COLOR, sky);
         glHint(GL_FOG_HINT, GL_NICEST);
-        const float lightDir[4] = {0.42f, 0.7f, -0.55f, 0.0f};
         const float fillDir[4] = {-0.4f, 0.35f, 0.6f, 0.0f};
         const float ambient[4] = {0.06f, 0.065f, 0.07f, 1.0f};
         const float worldAmbient[4] = {0.32f, 0.32f, 0.33f, 1.0f};
@@ -1004,6 +1051,7 @@ public:
             if (std::getenv("ZE_NO_CULL")) glDisable(GL_CULL_FACE);
         }
 
+        shader_.begin(!overhead,true);
         for (size_t i = 0; i < baked_.size(); i++) {
             if (baked_[i].vertexCount() == 0) continue;
             bool at = alphaSkin_[i] != 0;
@@ -1012,7 +1060,7 @@ public:
                 glAlphaFunc(GL_GREATER, 0.4f);
                 glDisable(GL_CULL_FACE);
             }
-            glBindTexture(GL_TEXTURE_2D, skins_[i]);
+            bindSkin(i);
             drawMesh(baked_[i]);
             if (at) {
                 glDisable(GL_ALPHA_TEST);
@@ -1021,25 +1069,28 @@ public:
             }
         }
         if (terrain_.vertexCount() > 0 && terrainSkin_ >= 0) {
-            glBindTexture(GL_TEXTURE_2D, skins_[terrainSkin_]);
+            bindSkin(terrainSkin_);
             drawMesh(terrain_);
             for (const auto& tile : craterTiles_) drawMesh(tile.second);
-            glBindTexture(GL_TEXTURE_2D,skins_[skinId("dirt")]);
+            bindSkin(skinId("dirt"));
             for (const auto& tile : soilTiles_) drawMesh(tile.second);
             if (roads_.vertexCount()) {
                 drawMesh(roads_);
             }
-            drawScorch();
         }
 
         for (const auto& house : houses_) {
             for (const auto& batch : house.opaque) {
-                glBindTexture(GL_TEXTURE_2D,skins_[batch.first]);
+                bindSkin(batch.first);
                 drawMesh(batch.second);
             }
         }
         drawVegetation();
+        drawGroundCover(camera);
+        shader_.begin(!overhead);
         drawDebris();
+        shader_.end();
+        drawScorch();
         drawPickups();
         drawFieldGuns();
         drawSoldiers();
@@ -1141,6 +1192,9 @@ public:
         return Screen::Battle;
     }
     void releaseGraphics() {
+        shader_.release();
+        for (auto& material : materials_) glDeleteTextures(1,&material.surface);
+        materials_.clear();
         glDeleteTextures((GLsizei)skins_.size(),skins_.data());
         skins_.clear();
     }
@@ -1210,7 +1264,14 @@ private:
     LauncherModel launcherModel_;
     std::vector<Crater> craters_;
     std::map<int,Mesh> craterTiles_, soilTiles_;
-    static float roadHalfWidth(float distance) { return 3.1f+.22f*std::sin(distance*.27f); }
+    static float roadHalfWidth(float distance) {
+        return 3.1f+.22f*std::sin(distance*.27f)+.10f*std::sin(distance*1.3f)
+               +.06f*std::sin(distance*3.1f);
+    }
+    struct GroundPatch { Mesh blades, stones; };
+    std::map<std::pair<int,int>,GroundPatch> groundCover_;
+    void drawGroundCover(Vec3 camera) const;
+    void clearGroundCover(Vec3 center,float radius);
     // Sparse displacement grid shared by adjacent 16x16 terrain patches.
     std::unordered_map<int,float> excavated_;
     int gridKey(int x,int z) const { return z*(16*terrainCells_+1)+x; }
@@ -1694,6 +1755,7 @@ private:
                 }
             }
             house.rebuild(skinUv_,skinId("brick"));
+            shadowsDirty_=true;
             routesDirty_=true;
             impacts_.erase(std::remove_if(impacts_.begin(),impacts_.end(),[&](const Impact& mark){
                 Vec3 d=mark.position-hit;
@@ -1753,7 +1815,7 @@ private:
     void drawDebris() const {
         for (const auto& piece : debris_) {
             if (piece.skin<0) continue;
-            glBindTexture(GL_TEXTURE_2D,skins_[piece.skin]);
+            bindSkin(piece.skin);
             glPushMatrix();
             glTranslatef(piece.pos.x,piece.pos.y,piece.pos.z);
             glRotatef(piece.angle,piece.axis.x,piece.axis.y,piece.axis.z);
@@ -1783,7 +1845,7 @@ private:
 
     void drawVegetation() const {
         auto draw=[&](int skin,const Mesh& mesh) {
-            glBindTexture(GL_TEXTURE_2D,skins_[skin]);
+            bindSkin(skin);
             if (alphaSkin_[skin]) {
                 glEnable(GL_ALPHA_TEST);
                 glAlphaFunc(GL_GREATER,.4f);
@@ -2158,8 +2220,9 @@ private:
     void drawLauncher() {
         const auto& l=launcher_;
         const auto& m=launcherModel_;
+        shader_.begin(glIsEnabled(GL_FOG));
         auto part=[&](const Mesh& mesh,const char* skin) {
-            glBindTexture(GL_TEXTURE_2D,skins_[skinId(skin)]);
+            bindSkin(skinId(skin));
             drawMesh(mesh);
         };
         glPushMatrix();
@@ -2195,6 +2258,7 @@ private:
             part(m.rocket,"metal");
             glPopMatrix();
         }
+        shader_.end();
     }
 
     void updateTank(float dt, const Input& in) {
@@ -2333,8 +2397,9 @@ private:
         glEnable(GL_TEXTURE_2D);
         glEnable(GL_LIGHTING);
         if (!std::getenv("ZE_NO_CULL")) glEnable(GL_CULL_FACE);
+        shader_.begin(glIsEnabled(GL_FOG));
         auto part=[&](const Mesh& mesh,const char* skin) {
-            glBindTexture(GL_TEXTURE_2D,skins_[skinId(skin)]);
+            bindSkin(skinId(skin));
             drawMesh(mesh);
         };
         glPushMatrix();
@@ -2393,6 +2458,7 @@ private:
         glRotatef(t.pitch*180/Tank::pi,1,0,0);
         glTranslatef(0,0,t.recoil);
         if (!t.scoped) part(m.gun,"armor");
+        shader_.end();
         if (t.blast>.65f) {
             glPushMatrix();
             glTranslatef(0,0,-Tank::barrel);
@@ -3006,7 +3072,8 @@ private:
             if (flash_>0) drawFlash({0,.08f,-.78f});
             glPopMatrix();
         } else if (viewModelObj_.vertexCount() > 0 && vmSkin_ >= 0) {
-            glBindTexture(GL_TEXTURE_2D, skins_[vmSkin_]);
+            shader_.begin(false);
+            bindSkin(vmSkin_);
             glPushMatrix();
             // Покачивание при движении: вертикаль на двойной частоте,
             // горизонталь на одинарной; амплитуда растёт со скоростью.
@@ -3031,9 +3098,10 @@ private:
             glMaterialfv(GL_FRONT_AND_BACK,GL_SPECULAR,matte);
             if (furniture_.vertexCount()) {
                 int wood=skinId("wood");
-                if (wood>=0) glBindTexture(GL_TEXTURE_2D,skins_[wood]);
+                if (wood>=0) bindSkin(wood);
                 drawMesh(furniture_);
             }
+            shader_.end();
             glPopMatrix();
             if (flash_>0) drawFlash({0.18f,-0.17f,-0.66f-vmZHalf_});
         } else {
@@ -3331,12 +3399,28 @@ private:
         glDisable(GL_BLEND);
     }
 
-    void gluBuild2DMipmapsCompat(const Image& img) {
+    static GLuint uploadTexture(const Image& img) {
+        GLuint tex=0;
+        glGenTextures(1,&tex);
+        glBindTexture(GL_TEXTURE_2D,tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, img.w, img.h, 0,
                      GL_RGBA, GL_UNSIGNED_BYTE, img.px.data());
+        return tex;
     }
 
+    void bindSkin(int id) const {
+        shader_.bind(skins_[id],materials_[id]);
+    }
+
+    MaterialShader shader_;
+    bool shadowsDirty_=true;
+    void bakeShadows(Vec3 sun);
+    std::vector<Material> materials_;
     std::vector<GLuint> skins_;
     bool previewMode_ = false;
     std::vector<float> skinUv_;
@@ -3413,3 +3497,4 @@ private:
 #include "soldier_motion.hpp"
 #include "soldier_ai.hpp"
 #include "field_gun_engine.hpp"
+#include "geometry.hpp"
