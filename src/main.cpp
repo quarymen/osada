@@ -433,6 +433,5 @@ int main(int argc, char** argv) {
     if (opts.height <= 0) opts.height = 800;
     opts.menu=!g_housePreview && !g_characterPreview && !opts.autoCapture && !opts.lockInput;
     opts.fullscreen=opts.menu && !windowed;
-    platformRun(opts);
-    return 0;
+    return platformRun(opts);
 }

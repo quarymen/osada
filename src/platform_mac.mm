@@ -53,9 +53,11 @@ void setPaused(bool on, NSWindow* window) {
                        : @"ZoneEngine"];
 }
 
-void writeScreenshot(NSOpenGLView* view) {
+void writeScreenshot() {
     std::vector<unsigned char> rgb((size_t)g_shotW * g_shotH * 3);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, g_shotW, g_shotH, GL_RGB, GL_UNSIGNED_BYTE, rgb.data());
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
     std::vector<unsigned char> rgba((size_t)g_shotW * g_shotH * 4);
     for (int y = 0; y < g_shotH; y++) // GL даёт строки снизу вверх
         for (int x = 0; x < g_shotW; x++) {
@@ -221,7 +223,7 @@ void playWeaponSound(WeaponSound sound) {
 
 @end
 
-void platformRun(const PlatformOptions& opts) {
+int platformRun(const PlatformOptions& opts) {
     g_framesLeft = opts.frames;
     g_lockInput = opts.lockInput;
     if (opts.screenshotPath) {
@@ -252,7 +254,7 @@ void platformRun(const PlatformOptions& opts) {
         NSOpenGLPFAAccelerated, 0
     };
     NSOpenGLPixelFormat* pf = [[NSOpenGLPixelFormat alloc] initWithAttributes:attrs];
-    if (!pf) { NSLog(@"no pixel format"); return; }
+    if (!pf) { NSLog(@"no pixel format"); return 1; }
     GameView* view = [[GameView alloc] initWithFrame:rect pixelFormat:pf];
     [window setContentView:view];
     [window makeFirstResponder:view];
@@ -267,8 +269,6 @@ void platformRun(const PlatformOptions& opts) {
     g_shotH = (int)backing.size.height;
 
     // Game-side setup runs after the GL context exists.
-    extern void gameInit(int w, int h);
-    extern void gameShutdown();
     gameInit(g_shotW, g_shotH);
 
     g_screen=opts.menu ? Screen::Menu : Screen::Battle;
@@ -309,8 +309,6 @@ void platformRun(const PlatformOptions& opts) {
                 g_shotH=(int)size.size.height;
                 [[view openGLContext] update];
             }
-            extern void gameResize(int w,int h);
-            extern Screen gameFrame(float dt, Input& input, bool paused, Screen screen);
             gameResize(g_shotW,g_shotH);
             if (g_screen!=Screen::Battle && g_input.menuChoice==2) break;
             Screen next=gameFrame(dt,g_input,g_paused,g_screen);
@@ -321,7 +319,7 @@ void platformRun(const PlatformOptions& opts) {
             }
 
             if (g_takeShot && g_framesLeft <= 1) {
-                writeScreenshot(view);
+                writeScreenshot();
                 g_takeShot = false;
             }
             [[view openGLContext] flushBuffer];
@@ -340,6 +338,7 @@ void platformRun(const PlatformOptions& opts) {
     gameShutdown();
     setCapture(false);
     [window orderOut:nil];
+    return 0;
 }
 
 // gameInit/gameFrame/gameShutdown are defined in main.cpp

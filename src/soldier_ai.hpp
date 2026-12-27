@@ -18,18 +18,18 @@ inline int Engine::weaponDamage() const {
 inline float Engine::vehicleCover(Vec3 origin,Vec3 direction,float limit) const {
     auto intersect=[&](Vec3 pos,Vec3 right,Vec3 forward,float width,float height,float length,float base) {
         Vec3 local=origin-pos;
-        float near=0, far=limit;
+        float entry=0, exit=limit;
         auto slab=[&](float offset,float along,float half) {
             if (std::abs(along)<1e-6f) return std::abs(offset)<=half;
             float a=(-half-offset)/along,b=(half-offset)/along;
-            near=std::max(near,std::min(a,b));
-            far=std::min(far,std::max(a,b));
-            return near<=far;
+            entry=std::max(entry,std::min(a,b));
+            exit=std::min(exit,std::max(a,b));
+            return entry<=exit;
         };
         if (slab(dot(local,right),dot(direction,right),width) &&
             slab(local.y-base-height*.5f,direction.y,height*.5f) &&
             slab(dot(local,forward),dot(direction,forward),length)) {
-            limit=near;
+            limit=entry;
         }
     };
     if (tank_.present) {

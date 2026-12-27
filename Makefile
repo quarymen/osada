@@ -1,9 +1,17 @@
-CXX = clang++
 CXXFLAGS = -std=c++17 -O2 -Wall -Wextra -Isrc
-LDFLAGS = -framework Cocoa -framework OpenGL
+ifeq ($(shell uname -s),Darwin)
+    CXX = clang++
+    PLATFORM = src/platform_mac.mm
+    CXXFLAGS += -Wno-deprecated-declarations
+    LDLIBS = -framework Cocoa -framework OpenGL
+else
+    PLATFORM = src/platform_sdl.cpp
+    CPPFLAGS += $(shell pkg-config --cflags sdl2 SDL2_ttf gl)
+    LDLIBS = $(shell pkg-config --libs sdl2 SDL2_ttf gl)
+endif
 
-zone-engine: src/main.cpp src/house.hpp src/character.hpp src/tank.hpp src/launcher.hpp src/destruction.hpp src/equipment.hpp src/platform_mac.mm src/engine.hpp src/model.hpp src/math.hpp src/texture.hpp src/platform.hpp src/soldier.hpp src/soldier_ai.hpp src/soldier_motion.hpp src/soldier_nav.hpp src/soldier_model.hpp src/field_gun.hpp src/field_gun_engine.hpp
-	$(CXX) $(CXXFLAGS) src/main.cpp src/platform_mac.mm -o zone-engine $(LDFLAGS)
+zone-engine: src/main.cpp $(PLATFORM) $(wildcard src/*.hpp)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) src/main.cpp $(PLATFORM) -o $@ $(LDFLAGS) $(LDLIBS)
 
 clean:
 	rm -f zone-engine

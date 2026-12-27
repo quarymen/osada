@@ -1,0 +1,48 @@
+cmake_minimum_required(VERSION 3.18)
+project(ZoneEngine LANGUAGES CXX)
+
+add_executable(zone-engine src/main.cpp)
+target_compile_features(zone-engine PRIVATE cxx_std_17)
+set_target_properties(zone-engine PROPERTIES CXX_EXTENSIONS OFF)
+find_package(OpenGL REQUIRED)
+target_link_libraries(zone-engine PRIVATE OpenGL::GL)
+
+if(APPLE)
+    enable_language(OBJCXX)
+    target_sources(zone-engine PRIVATE src/platform_mac.mm)
+    set_target_properties(zone-engine PROPERTIES OBJCXX_STANDARD 17)
+    find_library(COCOA Cocoa REQUIRED)
+    target_link_libraries(zone-engine PRIVATE ${COCOA})
+    install(PROGRAMS Start.command DESTINATION .)
+else()
+    target_sources(zone-engine PRIVATE src/platform_sdl.cpp)
+    if(WIN32)
+        find_package(SDL2 CONFIG REQUIRED)
+        find_package(SDL2_ttf CONFIG REQUIRED)
+        target_compile_definitions(zone-engine PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+        if(MSVC)
+            target_compile_options(zone-engine PRIVATE /utf-8)
+        endif()
+        target_link_libraries(zone-engine PRIVATE SDL2::SDL2 SDL2_ttf::SDL2_ttf)
+        add_custom_command(TARGET zone-engine POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_FILE:SDL2::SDL2> $<TARGET_FILE:SDL2_ttf::SDL2_ttf>
+                $<TARGET_FILE_DIR:zone-engine>
+            VERBATIM)
+    else()
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(SDL REQUIRED IMPORTED_TARGET sdl2 SDL2_ttf)
+        target_link_libraries(zone-engine PRIVATE PkgConfig::SDL)
+    endif()
+endif()
+
+add_custom_command(TARGET zone-engine POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:zone-engine>/assets"
+    VERBATIM)
+install(TARGETS zone-engine RUNTIME DESTINATION .)
+install(DIRECTORY assets DESTINATION .)
+install(FILES CREDITS.md README.md DESTINATION .)
+if(WIN32)
+    install(FILES $<TARGET_FILE:SDL2::SDL2> $<TARGET_FILE:SDL2_ttf::SDL2_ttf> DESTINATION .)
+endif()

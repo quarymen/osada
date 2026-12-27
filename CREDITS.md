@@ -4,6 +4,7 @@
 
 | Файл | Автор | Лицензия | Источник |
 |---|---|---|---|
+| `assets/fonts/DejaVuSans-Bold.ttf` (интерфейс Windows и Linux) | DejaVu Fonts, Bitstream | [Условия использования](assets/fonts/DejaVu-LICENSE.txt) | https://dejavu-fonts.github.io/ |
 | `assets/models/ak47.obj` (вьюмодель «АК-47» по умолчанию) | Lamoot | CC0 1.0 (public domain) | https://opengameart.org/content/high-poly-ak-47 |
 | `assets/sounds/shot.wav`, `reload.wav`, `click.wav` | LeMudCrab, serøutōnin--deprivəd, Jaszunio15 | CC0 1.0 | https://github.com/Deases/GunLib (записи Freesound, конвертированы из OGG) |
 | `assets/models/tree/bark.tga` (кора стволов) | Rakshi Games | CC-BY 3.0 (указание авторства обязательно) | https://opengameart.org/content/free-realistic-tree-10 |

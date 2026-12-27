@@ -40,7 +40,11 @@ struct PlatformOptions {
 };
 
 // Runs the window/event loop. init/update/render are called on the game side.
-void platformRun(const PlatformOptions& opts);
+int platformRun(const PlatformOptions& opts);
+void gameInit(int w, int h);
+void gameResize(int w, int h);
+Screen gameFrame(float dt, Input& input, bool paused, Screen screen);
+void gameShutdown();
 enum class WeaponSound { Shot, Reload, Empty, Cannon, Rocket, Explosion, Dig, EnemyShot };
 void playWeaponSound(WeaponSound sound);
 void drawHudText(const char* text, float x, float y, float size, bool centered=false);

@@ -1,23 +1,109 @@
 # ZoneEngine
 
-Лёгкий 3D-движок для FPS в духе S.T.A.L.K.E.R. — C++17, macOS.
-Ноль внешних зависимостей: окно, ввод и OpenGL-контекст — через родной
-Cocoa API (`src/platform_mac.mm`), вся математика, физика и рендер — свои.
+Трёхмерный шутер «Битва за деревню» на C++17 и OpenGL для Windows, Linux и macOS.
+Окно, ввод, звук и текст интерфейса обслуживают SDL2 и SDL2_ttf на Windows
+и Linux, Cocoa на macOS. Требуется видеодрайвер с поддержкой OpenGL 2.1.
 
-## Сборка и запуск
+## Установка и запуск
+
+Для скачивания войдите в GitHub под аккаунтом с доступом к `quarymen/osada`.
+На странице выбранного файла нажмите **Download raw file**. [Все сборки и контрольные суммы](https://github.com/quarymen/osada/tree/downloads).
+
+### Windows 10 и 11 x64
+
+1. Скачайте и запустите [ZoneEngine-Setup-x64.exe](https://github.com/quarymen/osada/blob/downloads/ZoneEngine-Setup-x64.exe).
+   Установщик без цифровой подписи. Проверить файл можно командой
+   `Get-FileHash .\ZoneEngine-Setup-x64.exe -Algorithm SHA256` в PowerShell.
+   Сверьте результат с [SHA256SUMS](https://github.com/quarymen/osada/blob/downloads/SHA256SUMS).
+2. Выберите, нужен ли ярлык на рабочем столе, и нажмите «Установить».
+   Игра устанавливается в `%LOCALAPPDATA%\Programs\ZoneEngine` для текущего пользователя.
+   Права администратора и отдельная установка библиотек не нужны.
+3. Нажмите «Запустить игру» или откройте «Битва за деревню» в меню «Пуск» → ZoneEngine.
+
+Чтобы удалить игру, закройте её и выберите **Параметры → Приложения → Установленные приложения → ZoneEngine → Удалить**.
+Также можно запустить `Uninstall.exe` в папке игры.
+
+Для запуска без установки скачайте [ZIP для Windows](https://github.com/quarymen/osada/blob/downloads/ZoneEngine-Windows-x64.zip),
+распакуйте его целиком и откройте `windows\zone-engine.exe`.
+
+### macOS
+
+Скачайте [архив для Apple Silicon и Intel](https://github.com/quarymen/osada/blob/downloads/ZoneEngine-macOS-Universal.zip),
+распакуйте его и откройте `Start.command` в папке `macos`.
+Из терминала в этой папке игру можно запустить командой `./zone-engine`.
+
+### Linux x86-64
+
+Скачайте [архив для Linux](https://github.com/quarymen/osada/blob/downloads/ZoneEngine-Linux-x64.tar.gz).
+В Ubuntu 22.04 откройте терминал в папке с архивом и выполните команды.
 
 ```sh
-make          # собрать (нужен только clang++ из Xcode Command Line Tools)
-./run.sh      # собрать и запустить
-./preview-house.sh # открыть один дом отдельно от игровой карты
-./preview-character.sh # осмотреть модель персонажа отдельно
+sudo apt update
+sudo apt install libsdl2-2.0-0 libsdl2-ttf-2.0-0 libopengl0
+tar -xzf ZoneEngine-Linux-x64.tar.gz
+cd linux
+./zone-engine
 ```
 
-Установить ничего не нужно. Если clang++ отсутствует: `xcode-select --install`.
+Для всех архивов сохраните папку `assets` рядом с исполняемым файлом.
 
 Игра открывается на весь экран. В меню выберите «Начать битву» или «Выйти».
-Клавиша **F11** переключает режим окна. Для запуска в окне используйте
-`./zone-engine --windowed` после сборки.
+Клавиша **F11** переключает режим окна. Для запуска в окне добавьте `--windowed`.
+
+## Сборка из исходников
+
+Выполняйте команды из корня проекта.
+
+### macOS
+
+Установите инструменты Xcode Command Line Tools через `xcode-select --install`.
+
+```sh
+./run.sh
+```
+
+### Linux (Ubuntu 22.04)
+
+```sh
+sudo apt update
+sudo apt install build-essential pkg-config libsdl2-dev libsdl2-ttf-dev libgl1-mesa-dev
+./run.sh
+```
+
+На обеих системах `make` собирает `zone-engine`, а `./preview-house.sh` и
+`./preview-character.sh` открывают отдельные модели. С CMake 3.18 или новее
+можно собрать игру в отдельной папке.
+
+```sh
+cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native
+./build/native/zone-engine
+```
+
+### Windows x64
+
+Установите Visual Studio 2022 с компонентом «Разработка классических приложений на C++»,
+CMake 3.18 или новее и vcpkg. В PowerShell укажите путь к своей папке vcpkg.
+
+```powershell
+$vcpkg = "C:\vcpkg"
+& "$vcpkg\vcpkg.exe" install sdl2:x64-windows sdl2-ttf:x64-windows
+cmake -S . -B build/win64 -A x64 "-DCMAKE_TOOLCHAIN_FILE=$vcpkg/scripts/buildsystems/vcpkg.cmake"
+cmake --build build/win64 --config Release
+.\build\win64\Release\zone-engine.exe
+```
+
+CMake копирует ресурсы и библиотеки рядом с программой. Для просмотра отдельной
+модели добавьте `--house-preview` или `--character-preview`.
+
+### Установщик Windows
+
+Сценарий [ZoneEngine.nsi](installer/ZoneEngine.nsi) собирается в NSIS 3.08
+с поддержкой `amd64-unicode`. В папке `build/windows` должны быть готовые
+файлы из ZIP для Windows, включая лицензии. Из корня проекта выполните
+`makensis -INPUTCHARSET UTF8 installer/ZoneEngine.nsi`.
+В Windows используйте `makensis.exe /INPUTCHARSET UTF8 installer\ZoneEngine.nsi`.
+Результат сборки — `build/ZoneEngine-Setup-x64.exe`.
 
 ## Отдельная модель дома
 
@@ -262,6 +348,7 @@ g_eng->removeRemoteAvatar(playerId);
 src/math.hpp        векторы, матрицы (своя перспектива и FPS-view)
 src/platform.hpp    интерфейс платформенного слоя
 src/platform_mac.mm окно Cocoa, ввод, игровой цикл, скриншоты
+src/platform_sdl.cpp окно SDL2, ввод, звук, шрифты и игровой цикл Windows и Linux
 src/texture.hpp     TGA (загрузка/сохранение), процедурные скины
 src/model.hpp       импорт Wavefront OBJ (v/vt/vn/f, триангуляция веером)
 src/engine.hpp      ядро: скины, меши, физика игрока, рендер, вьюмодель

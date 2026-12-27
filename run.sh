@@ -1,4 +1,6 @@
 #!/bin/sh
 # Сборка и запуск ZoneEngine
+set -eu
 cd "$(dirname "$0")"
-make && ./zone-engine
+make
+exec ./zone-engine "$@"
