@@ -15,6 +15,10 @@
 | `assets/skins/roof_sheet.tga` (серая кровля домов) | Amal Kumar / Poly Haven | CC0 1.0 | https://polyhaven.com/a/asbestos_sheet_02 |
 | `assets/skins/blue_wood.tga` (выцветшая краска на рамах и двери) | Rob Tuytel / Poly Haven | CC0 1.0 | https://polyhaven.com/a/blue_painted_planks |
 
+Карты `assets/skins/*_pbr.tga` собраны из карт нормалей OpenGL (`nor_gl`) и
+карт AO и шероховатости (`arm`) тех же материалов Poly Haven (CC0 1.0).
+Для `blue_wood` и `roof_sheet` карты и векторы нормалей повёрнуты вместе с цветовой текстурой.
+
 CC0 не требует указания авторства — указано по доброй воле.
 
 ## Свои работы проекта

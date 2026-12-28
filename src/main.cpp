@@ -8,7 +8,15 @@
 
 using namespace ze;
 
+namespace ze {
+bool loadLevel(Engine& e, const char* path, std::string* err = nullptr);
+int loadPlugins(Engine& e, LuaHost& host, const char* dir);
+void pushEventToPlugins(LuaHost& host, const GameEvent& ev);
+}
+
 static Engine* g_eng = nullptr;
+static const char* g_levelPath = nullptr; // --level <script.lua>
+static int g_pluginsLoaded = 0;
 static int g_winW = 1280, g_winH = 800;
 static bool g_housePreview = false;
 static bool g_characterPreview = false;
@@ -24,6 +32,12 @@ void gameInit(int w, int h) {
     g_rng=12345;
     g_winW = w; g_winH = h;
     g_eng = new Engine();
+    if (std::getenv("ZE_LUA_TEST")) { // Шаг 1: LuaHost выполняет scripts/selftest.lua
+        std::string err;
+        const bool ok = g_eng->luaHost().runFile("scripts/selftest.lua", &err);
+        std::fprintf(stderr, "ZE_LUA_TEST: lua %s\n", ok ? "ok" : "FAILED");
+        if (!ok) std::fprintf(stderr, "ZE_LUA_TEST error: %s\n", err.c_str());
+    }
     g_eng->setPreviewMode(g_housePreview || g_characterPreview);
     g_eng->setThirdPerson(std::getenv("ZE_THIRD_PERSON") != nullptr);
 
@@ -37,7 +51,11 @@ void gameInit(int w, int h) {
                 img.px[i+1]=(unsigned char)(img.px[i+1]*0.82f);
                 img.px[i+2]=(unsigned char)(img.px[i+2]*0.75f);
             }
-        g_eng->addSkin(name, img, uv);
+        Image surface;
+        std::string mapPath(file);
+        mapPath.replace(mapPath.size()-4,4,"_pbr.tga");
+        bool mapped=loadTGA(mapPath,surface,false);
+        g_eng->addSkin(name, img, uv, false, mapped ? &surface : nullptr);
     };
     texOr("grass",    "assets/skins/terrain.tga",  0.33f, makeNoiseSkin(128, 96, 118, 62, 22, 101));
     texOr("dirt",     "assets/skins/dirt.tga",     0.40f, makeNoiseSkin(128, 116, 92, 62, 18, 111));
@@ -68,7 +86,7 @@ void gameInit(int w, int h) {
     g_eng->addSkin("glass",glass,0.65f);
     if (g_housePreview || g_characterPreview)
         g_eng->addSkin("preview_ground", makeNoiseSkin(128, 78, 80, 77, 5, 1940), 0.25f);
-    g_eng->addSkin("weeds", makeWeedSkin(), 1.0f, true);
+    g_eng->addSkin("grass_blades", makeGrassSkin());
     g_eng->addSkin("gunmetal", makeNoiseSkin(128, 88, 88, 86, 8, 707));
     Image jacket=makeNoiseSkin(256,79,85,62,12,7701);
     unsigned camoSeed=8017;
@@ -152,6 +170,30 @@ void gameInit(int w, int h) {
                 g_eng->setSpawn({x,gy(x,z)+0.95f,z},yaw);
         }
         g_eng->bake();
+        return;
+    }
+
+    // Уровень из Lua (Шаг 3): по умолчанию levels/village.lua, иначе --level.
+    // Старый C++-код раскладки оставлен только для ZE_FENCE_TEST и погодится
+    // на удаление, когда заборный тест переедет на Lua-уровень.
+    if (!std::getenv("ZE_FENCE_TEST") || g_levelPath) {
+        const char* level = g_levelPath ? g_levelPath : "levels/village.lua";
+        std::string err;
+        if (!loadLevel(*g_eng, level, &err))
+            std::fprintf(stderr, "level load FAILED: %s\n", err.c_str());
+        if (const char* s = std::getenv("ZE_SPAWN")) { // "x z yaw" — отладка видов
+            float x, z, yaw;
+            if (std::sscanf(s, "%f %f %f", &x, &z, &yaw) == 3)
+                g_eng->setSpawn({x, g_eng->groundY(x, z) + 0.95f, z}, yaw);
+        }
+        if (std::getenv("ZE_SELFTEST"))
+            g_eng->setSpawn({0, g_eng->groundY(0, 0) + 0.95f, 0}, 180.0f);
+        g_eng->bake();
+        if (const char* dump = std::getenv("ZE_DUMP_SCENE"))
+            g_eng->dumpScene(dump);
+        const char* pluginDir = std::getenv("ZE_PLUGINS_DIR");
+        g_pluginsLoaded = loadPlugins(*g_eng, g_eng->luaHost(),
+                                      pluginDir ? pluginDir : "plugins");
         return;
     }
 
@@ -296,21 +338,7 @@ void gameInit(int w, int h) {
         tree((int)frand(0,3),x,z);
     }
 
-    // Low weeds in several sizes break up the bare, repeating terrain texture.
-    for (int i = 0; i < 660; i++) {
-        float x = frand(-115,115), z = frand(-115,115);
-        if (std::fabs(x)<4.1f || std::fabs(z)<4.1f) continue;
-        float y = gy(x,z)-0.02f, h = frand(0.35f,1.05f), w = h*frand(0.65f,1.0f);
-        g_eng->addQuad({x-w/2,y,z}, {x+w/2,y,z}, {x+w/2,y+h,z}, {x-w/2,y+h,z}, "weeds");
-        g_eng->addQuad({x,y,z-w/2}, {x,y,z+w/2}, {x,y+h,z+w/2}, {x,y+h,z-w/2}, "weeds");
-    }
-    for (int i = 0; i < 1400; i++) {
-        float x=frand(-43,43), z=frand(-62,58);
-        if (std::fabs(x)<3.7f || std::fabs(z)<3.7f) continue;
-        float y=gy(x,z)-0.02f, h=frand(0.25f,0.75f), w=h*0.8f;
-        g_eng->addQuad({x-w/2,y,z}, {x+w/2,y,z}, {x+w/2,y+h,z}, {x-w/2,y+h,z}, "weeds");
-        g_eng->addQuad({x,y,z-w/2}, {x,y,z+w/2}, {x,y+h,z+w/2}, {x,y+h,z-w/2}, "weeds");
-    }
+    g_eng->addGroundCover();
 
     // --- Разбросанный хлам Зоны ---
     for (int i = 0; i < 45; i++) {
@@ -354,6 +382,8 @@ void gameInit(int w, int h) {
             g_eng->setSpawn({x, g_eng->groundY(x, z) + 0.95f, z}, yaw);
     }
     g_eng->bake();
+    if (const char* dump = std::getenv("ZE_DUMP_SCENE"))
+        g_eng->dumpScene(dump);
 }
 
 void gameResize(int w,int h) {
@@ -403,6 +433,18 @@ Screen gameFrame(float dt, Input& input, bool paused, Screen screen) {
     }
     if (g_eng && screen==Screen::Battle && (!paused || selftest)) g_eng->update(dt, input);
     if (g_eng && screen==Screen::Battle) screen=g_eng->result();
+    // Шаг 4: события движка -> плагины, затем тик плагинов.
+    static Screen prevScreen = Screen::Menu;
+    if (g_eng && g_pluginsLoaded > 0) {
+        if (screen != prevScreen) {
+            if (screen == Screen::Victory) g_eng->emitEvent({GameEvent::Victory});
+            if (screen == Screen::Defeat) g_eng->emitEvent({GameEvent::Defeat});
+        }
+        GameEvent ev;
+        while (g_eng->pollEvent(&ev)) pushEventToPlugins(g_eng->luaHost(), ev);
+        g_eng->luaHost().pluginUpdate(dt);
+    }
+    prevScreen = screen;
     input.consumeMouse();
     if (g_eng) g_eng->render(g_winW, g_winH, paused && !selftest,screen,input.hover);
     return screen;
@@ -425,6 +467,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--frames") && i + 1 < argc) opts.frames = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--width") && i + 1 < argc) opts.width = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--height") && i + 1 < argc) opts.height = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--level") && i + 1 < argc) g_levelPath = argv[++i];
     }
     if (opts.frames > 0) opts.autoCapture = true;
     if (std::getenv("ZE_SELFTEST") || std::getenv("ZE_FENCE_TEST") || opts.screenshotPath)

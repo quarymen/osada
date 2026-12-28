@@ -55,7 +55,10 @@ inline Soldier* Engine::traceSoldiers(Vec3 origin,Vec3 direction,float& range,bo
 }
 
 inline void Engine::hitSoldier(Soldier& soldier,int damage) {
+    const bool wasAlive = soldier.health > 0;
     soldier.damage(damage);
+    if (wasAlive && soldier.health <= 0)
+        emitEvent({GameEvent::Kill, soldier.feet, damage, (int)soldier.role});
     soldier.pressure=3.2f;
     soldier.decision=0;
     soldier.alert=6;
@@ -87,7 +90,8 @@ inline bool Engine::soldierCanStand(float x,float z) const {
                std::abs(box.pos.z-z)<box.size.z*.5f+.31f &&
                box.pos.y-box.size.y*.5f<1.8f && box.pos.y+box.size.y*.5f>0;
     };
-    for (const auto& box : boxes_) if (blocked(box)) return false;
+    // Foundations and porch steps support the feet. Only solid walls, frames
+    // and other vertical obstacles should close a navigation edge.
     for (const auto& box : colliders_) if (blocked(box)) return false;
     for (const auto& house : houses_) {
         if (std::abs(house.center.x-x)>house.width*.5f+2 ||
