@@ -27,6 +27,11 @@ public:
     // --- Плагины (Шаг 4): каждый — отдельный sol::state ---
     size_t addPluginState();              // вернуть индекс нового изолированного стейта
     int pluginCount() const;
+    void setPluginPath(size_t index, const std::string& path); // manifest для авто-reload
+    const std::string& pluginPath(size_t index) const;
+    // Пересоздать sandbox-стейт плагина (для hot-reload). API и скрипт
+    // загружает заново вызывающий код через bindPlugin + pluginCallOne.
+    void resetPluginState(size_t index);
     // Вызвать fn(init/update/on_event) во всех плагинах, где она есть.
     // Ошибки пишутся в stderr, плагин отключается (markPluginDisabled), игра живёт.
     void pluginCall(const char* fnName);
@@ -38,6 +43,12 @@ public:
     // bindPlugin: то же для плагина index.
     template <class F> void bind(F&& f);
     template <class F> void bindPlugin(size_t index, F&& f);
+
+    // --- Хранилище world.store (Шаг 7): переживает reload плагинов ---
+    void storeSet(const char* key, double value);
+    void storeSet(const char* key, const char* value);
+    bool storeGet(const char* key, double* value) const;
+    bool storeGet(const char* key, std::string* value) const;
 
 private:
     struct Impl;

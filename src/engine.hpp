@@ -128,6 +128,11 @@ public:
         pickups_.push_back({{Item::Shotgun,6,24},{-1.6f,0,-39.2f},1.3f});
     }
 
+    // Дроп предмета в мир во время игры (плагины, Шаг 7).
+    void addPickup(const Equipment& item, Vec3 pos, float yaw) {
+        pickups_.push_back({item, pos, yaw});
+    }
+
     void placeFieldGuns() {
         guns_.push_back({{8,groundY(8,-50.2f)+.18f,-50.2f},0,100,200,false});
         guns_.push_back({{9,groundY(9,8)+.035f,8},0,6,0,true});

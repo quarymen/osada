@@ -252,6 +252,36 @@ void registerWorldApi(sol::state& lua, Engine& e) {
         e.placeLauncher(p.get<float>("x"), p.get<float>("z"));
     };
 
+    // --- дроп предметов во время игры (плагины) ---
+    world["dropItem"] = [&](sol::table p) {
+        Item kind = Item::Rifle;
+        std::string k = p.get_or<std::string>("kind", "rifle");
+        if (k == "pistol") kind = Item::Pistol;
+        else if (k == "shotgun") kind = Item::Shotgun;
+        else if (k == "launcher") kind = Item::GrenadeLauncher;
+        float x = p.get<float>("x"), z = p.get<float>("z");
+        e.addPickup({kind, p.get_or("rounds", 10), p.get_or("reserve", 10)},
+                    {x, 0, z}, p.get_or("yaw", 0.6f));
+    };
+
+    // --- world.store: key-value, переживает reload плагинов ---
+    sol::table store = lua.create_table();
+    store["set"] = [&](const std::string& key, sol::object v) {
+        if (v.get_type() == sol::type::number)
+            e.luaHost().storeSet(key.c_str(), v.as<double>());
+        else if (v.get_type() == sol::type::string)
+            e.luaHost().storeSet(key.c_str(), v.as<std::string>().c_str());
+        else throw sol::error("store.set: только number|string");
+    };
+    store["get"] = [&](const std::string& key) -> sol::object {
+        double num;
+        if (e.luaHost().storeGet(key.c_str(), &num)) return sol::make_object(lua, num);
+        std::string str;
+        if (e.luaHost().storeGet(key.c_str(), &str)) return sol::make_object(lua, str);
+        return sol::nil;
+    };
+    world["store"] = store;
+
     // --- скины/небо из файлов (fallback — процедурные, в C++) ---
     world["skinFile"] = [&](const std::string& name, const std::string& path, float uv,
                             bool alphaTest) {
@@ -309,6 +339,7 @@ int loadPlugins(Engine& e, LuaHost& host, const char* dir) {
                          manifest.parent_path().filename().string().c_str(), err.c_str());
             continue;
         }
+        host.setPluginPath(idx, manifest.string());
         host.bindPlugin(idx, [](sol::state& s) { // sandbox: убрать io/os, если пробрались
             sol::object os = s["os"], io = s["io"], pkg = s["package"];
             if (os.valid()) s["os"] = sol::nil;
@@ -321,6 +352,52 @@ int loadPlugins(Engine& e, LuaHost& host, const char* dir) {
                      manifest.parent_path().filename().string().c_str());
     }
     return loaded;
+}
+
+// ---------------------------------------------------------------------------
+// Авто-reload (Шаг 7): раз в `period` сек сравнивает mtime manifest'а каждого
+// плагина; изменённые пересоздаются (sandbox, world-API, скрипт, init).
+// Состояние world.store переживает reload.
+int reloadChangedPlugins(Engine& e, LuaHost& host, float dt, float period) {
+    namespace fs = std::filesystem;
+    static float accum = 0;
+    static std::vector<fs::file_time_type> mtimes;
+    accum += dt;
+    if (accum < period) return 0;
+    accum = 0;
+    int reloaded = 0;
+    if (std::getenv("ZE_RELOAD_DEBUG"))
+        std::fprintf(stderr, "reload check: %d plugins\n", host.pluginCount());
+    if (mtimes.size() != (size_t)host.pluginCount())
+        mtimes.resize((size_t)host.pluginCount());
+    for (int i = 0; i < host.pluginCount(); ++i) {
+        const std::string& path = host.pluginPath((size_t)i);
+        if (path.empty()) continue;
+        std::error_code ec;
+        const auto mtime = fs::last_write_time(path, ec);
+        if (ec) continue;
+        if (mtimes[(size_t)i].time_since_epoch().count() == 0) {
+            mtimes[(size_t)i] = mtime; // первичная фиксация, не перезагружаем
+            continue;
+        }
+        if (mtime == mtimes[(size_t)i]) continue;
+        mtimes[(size_t)i] = mtime;
+        host.resetPluginState((size_t)i);
+        host.bindPlugin((size_t)i, [&](sol::state& s) { registerWorldApi(s, e); });
+        std::string err;
+        host.bindPlugin((size_t)i, [&](sol::state& s) {
+            sol::protected_function_result r = s.safe_script_file(path, sol::script_pass_on_error);
+            if (!r.valid()) err = sol::error(r).what();
+        });
+        if (!err.empty()) {
+            std::fprintf(stderr, "plugin reload FAILED: %s (plugin disabled)\n", err.c_str());
+            continue;
+        }
+        host.pluginCallOne((size_t)i, "init");
+        ++reloaded;
+        std::fprintf(stderr, "plugin reloaded: %s\n", path.c_str());
+    }
+    return reloaded;
 }
 
 // Доставить событие всем живым плагинам (таблица собирается в каждом стейте).

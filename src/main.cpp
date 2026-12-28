@@ -12,6 +12,7 @@ namespace ze {
 bool loadLevel(Engine& e, const char* path, std::string* err = nullptr);
 int loadPlugins(Engine& e, LuaHost& host, const char* dir);
 void pushEventToPlugins(LuaHost& host, const GameEvent& ev);
+int reloadChangedPlugins(Engine& e, LuaHost& host, float dt, float period);
 }
 
 static Engine* g_eng = nullptr;
@@ -443,6 +444,7 @@ Screen gameFrame(float dt, Input& input, bool paused, Screen screen) {
         GameEvent ev;
         while (g_eng->pollEvent(&ev)) pushEventToPlugins(g_eng->luaHost(), ev);
         g_eng->luaHost().pluginUpdate(dt);
+        ze::reloadChangedPlugins(*g_eng, g_eng->luaHost(), dt, 1.0f); // Шаг 7: авто-reload
     }
     prevScreen = screen;
     input.consumeMouse();
