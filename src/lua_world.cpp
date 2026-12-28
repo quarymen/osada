@@ -51,6 +51,23 @@ static float levelRand(float a, float b) {
 // побайтово идентична старой C++-карте. Декларативные части (дома, КПП,
 // спавны) живут в levels/*.lua, эти процедурные разбросы — библиотека C++.
 
+// Участки застройки: дома уровня + автобус + вышка. Запас 4.5 м под крону
+// дерева — иначе деревья росли сквозь крыши (баг оригинальной C++-карты).
+static bool inPlot(float x, float z) {
+    struct P { float x, z, w, d; };
+    static const P plots[] = {
+        {26, -20, 11, 8}, {-28, -24, 9, 10}, {24, 32, 12, 7}, {-25, 36, 10, 9},
+        {46, 8, 8, 8}, {-46, -6, 9, 7}, {8, -48, 10, 8}, {-13, -38, 9, 8},
+        {13, -6, 9, 9}, {-13, 3, 8, 8},
+        {-8, -29.3f, 4, 9}, // автобус
+        {14, -38, 4, 4},   // вышка
+    };
+    for (const auto& p : plots)
+        if (std::fabs(x - p.x) < p.w / 2 + 4.5f && std::fabs(z - p.z) < p.d / 2 + 4.5f)
+            return true;
+    return false;
+}
+
 static void genFenceRun(Engine& e, float x0, float z0, float x1, float z1) {
     float len = std::sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
     int n = (int)(len / 0.52f);
@@ -161,6 +178,7 @@ static void genTrees(Engine& e) {
     for (int i = 0; i < 90; i++) { // деревья и кусты вокруг домов
         float x = levelRand(-58, 58), z = levelRand(-64, 65);
         if (std::fabs(x) < 10 || (std::fabs(x) < 18 && std::fabs(z) < 10)) continue;
+        if (inPlot(x, z)) continue; // не сквозь крыши (fix найденного бага)
         tree((int)levelRand(0, 3), x, z);
     }
 }
@@ -170,6 +188,7 @@ static void genJunk(Engine& e) {
         float x = levelRand(-130, 130), z = levelRand(-130, 130);
         if (std::fabs(x) < 12 && std::fabs(z) < 12) continue;
         if (std::fabs(x) < 4 || std::fabs(z) < 4) continue; // дороги
+        if (inPlot(x, z)) continue; // хлам — на улицу, не в дома
         float roll = levelRand(0, 1);
         if (roll < 0.3f) { // бочка на боку
             e.addCylinderX({x, e.groundY(x, z) + 0.56f, z}, 0.55f, 1.2f, 12, "rust", "metal");

@@ -192,6 +192,8 @@ void gameInit(int w, int h) {
         g_eng->bake();
         if (const char* dump = std::getenv("ZE_DUMP_SCENE"))
             g_eng->dumpScene(dump);
+        if (const char* t = std::getenv("ZE_DUMP_TREES"))
+            g_eng->dumpTrees(t);
         const char* pluginDir = std::getenv("ZE_PLUGINS_DIR");
         g_pluginsLoaded = loadPlugins(*g_eng, g_eng->luaHost(),
                                       pluginDir ? pluginDir : "plugins");

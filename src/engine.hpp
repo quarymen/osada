@@ -3501,6 +3501,18 @@ public:
         return true;
     }
 
+    // Временная диагностика: позиции деревьев (модели не входят в dumpScene).
+    bool dumpTrees(const char* path) const {
+        FILE* f = std::fopen(path, "wb");
+        if (!f) return false;
+        for (const auto& m : modelInst_)
+            if (m.tree >= 0 && m.skin >= 0 && m.model >= 0)
+                std::fprintf(f, "%.4f %.4f %.4f %.4f %.2f\n",
+                             m.pos.x, m.pos.y, m.pos.z, m.scale, m.yaw);
+        std::fclose(f);
+        return true;
+    }
+
 private:
     void bindSkin(int id) const {
         shader_.bind(skins_[id],materials_[id]);
