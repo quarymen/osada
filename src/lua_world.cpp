@@ -51,18 +51,21 @@ static float levelRand(float a, float b) {
 // побайтово идентична старой C++-карте. Декларативные части (дома, КПП,
 // спавны) живут в levels/*.lua, эти процедурные разбросы — библиотека C++.
 
-// Участки застройки: дома уровня + автобус + вышка. Запас 4.5 м под крону
-// дерева — иначе деревья росли сквозь крыши (баг оригинальной C++-карты).
+// Участки застройки: rect'ы, которые объекты уровня (world.house/bus/tower)
+// регистрируют при постановке. Генераторы деревьев/сорняков/мусора не сажают
+// ничего внутри них (+запас 4.5 м под крону). Список живёт в Lua-уровне,
+// а не в C++: двинул дом в скрипте — фильтр переехал сам.
+namespace {
+struct Plot { float x, z, w, d; };
+std::vector<Plot> g_plots;
+} // namespace
+
+static void reservePlot(float x, float z, float w, float d) {
+    g_plots.push_back({x, z, w, d});
+}
+
 static bool inPlot(float x, float z) {
-    struct P { float x, z, w, d; };
-    static const P plots[] = {
-        {26, -20, 11, 8}, {-28, -24, 9, 10}, {24, 32, 12, 7}, {-25, 36, 10, 9},
-        {46, 8, 8, 8}, {-46, -6, 9, 7}, {8, -48, 10, 8}, {-13, -38, 9, 8},
-        {13, -6, 9, 9}, {-13, 3, 8, 8},
-        {-8, -29.3f, 4, 9}, // автобус
-        {14, -38, 4, 4},   // вышка
-    };
-    for (const auto& p : plots)
+    for (const auto& p : g_plots)
         if (std::fabs(x - p.x) < p.w / 2 + 4.5f && std::fabs(z - p.z) < p.d / 2 + 4.5f)
             return true;
     return false;
@@ -245,8 +248,10 @@ void registerWorldApi(sol::state& lua, Engine& e) {
 
     // --- объекты ---
     world["house"] = [&](sol::table p) {
-        buildHouse(e, p.get<float>("x"), p.get<float>("z"), p.get<float>("w"),
-                   p.get<float>("d"), p.get<float>("h"), p.get<int>("variant"));
+        float hx = p.get<float>("x"), hz = p.get<float>("z");
+        float hw = p.get<float>("w"), hd = p.get<float>("d");
+        buildHouse(e, hx, hz, hw, hd, p.get<float>("h"), p.get<int>("variant"));
+        reservePlot(hx, hz, hw, hd); // не сажать деревья сквозь крышу
     };
     world["spawn"] = [&](sol::table p) {
         float x = p.get<float>("x"), z = p.get<float>("z");
@@ -312,8 +317,8 @@ void registerWorldApi(sol::state& lua, Engine& e) {
     world["fenceRun"] = [&](float x0, float z0, float x1, float z1) {
         genFenceRun(e, x0, z0, x1, z1);
     };
-    world["bus"] = [&](float x, float z) { genBus(e, x, z); };
-    world["tower"] = [&](float x, float z) { genTower(e, x, z); };
+    world["bus"] = [&](float x, float z) { genBus(e, x, z); reservePlot(x, z, 4, 9); };
+    world["tower"] = [&](float x, float z) { genTower(e, x, z); reservePlot(x, z, 4, 4); };
     world["poles"] = [&] { genPoles(e); };
     world["trees"] = [&] { genTrees(e); };
     world["weeds"] = [&] { e.addGroundCover(); };
@@ -325,6 +330,7 @@ void registerWorldApi(sol::state& lua, Engine& e) {
 // Загружает скрипт уровня: регистрирует world-API, сбрасывает ГПСЧ, выполняет.
 bool loadLevel(Engine& e, const char* path, std::string* err) {
     g_levelRng = 12345; // как g_rng=12345 в gameInit до раскладки карты
+    g_plots.clear();    // участки накапливает скрипт уровня заново
     e.luaHost().bind([&](sol::state& s) { registerWorldApi(s, e); });
     return e.luaHost().runFile(path, err);
 }
