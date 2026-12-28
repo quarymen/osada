@@ -446,6 +446,15 @@ Screen gameFrame(float dt, Input& input, bool paused, Screen screen) {
         GameEvent ev;
         while (g_eng->pollEvent(&ev)) pushEventToPlugins(g_eng->luaHost(), ev);
         g_eng->luaHost().pluginUpdate(dt);
+        // Путь В: сущности думают (снимок id — плагин может удалить сущность
+        // прямо в коллбэке), затем мёртвые убираются из списка.
+        {
+            std::vector<int> ids;
+            for (const auto& en : g_eng->entities().all())
+                if (en.alive) ids.push_back(en.id);
+            for (int id : ids) g_eng->luaHost().pluginEntityThink(id, dt);
+            g_eng->entities().reapDead();
+        }
         ze::reloadChangedPlugins(*g_eng, g_eng->luaHost(), dt, 1.0f); // Шаг 7: авто-reload
     }
     prevScreen = screen;

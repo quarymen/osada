@@ -37,6 +37,9 @@ public:
     void pluginCall(const char* fnName);
     void pluginCallOne(size_t index, const char* fnName); // init одного плагина
     void pluginUpdate(float dt);
+    // Путь В: on_entity_think(id, dt) каждому плагину, где она есть.
+    // Ошибка изолируется (плагин отключается), игра живёт.
+    void pluginEntityThink(int entityId, float dt);
 
     // Шаблонные методы — реализация в lua_host_bind.inl (нужен sol/sol.hpp).
     // bind: вызвать f(sol::state&) главного стейта (регистрация world-API).

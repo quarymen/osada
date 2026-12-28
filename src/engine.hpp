@@ -15,6 +15,8 @@
 #include <unordered_map>
 #include <string>
 #include <vector>
+#include "entity.hpp"
+#include "event.hpp"
 #include "math.hpp"
 #include "platform.hpp"
 #include "texture.hpp"
@@ -24,15 +26,6 @@
 #include "materials.hpp"
 
 namespace ze {
-
-// Событие геймплея для плагинов (Шаг 4). POD — мост в Lua строит lua_world.cpp.
-struct GameEvent {
-    enum Type { Kill, Pickup, Victory, Defeat };
-    Type type;
-    Vec3 pos{0, 0, 0};
-    int value = 0;      // урон/очки/слот предмета — по смыслу события
-    int kind = 0;       // подтип (Item::Kind для Pickup)
-};
 
 // Static axis-aligned box. Center position, full size.
 struct Box {
@@ -872,6 +865,8 @@ public:
         for (auto& impact : impacts_) impact.age += dt;
         updateDebris(dt);
         updateTrees(dt);
+        // Сущности: интеграция движения (плагины задают vel в конце кадра).
+        entities_.integrate(dt, [this](float x, float z) { return groundY(x, z); });
         updateFieldGunTimers(dt);
         if (!previewMode_ && !tank_.driving && !launcher_.operating && updateFieldGun(dt,in)) {
             if (tank_.present) updateTank(dt,{});
@@ -1140,6 +1135,11 @@ public:
         }
         drawVegetation();
         drawGroundCover(camera);
+        buildEntityMesh();
+        if (entityMesh_.vertexCount()) {
+            bindSkin(skinId("metal"));
+            drawMesh(entityMesh_);
+        }
         shader_.begin(!overhead);
         drawDebris();
         shader_.end();
@@ -1616,8 +1616,11 @@ private:
         Vec3 normal;
         float distance=traceScene(origin,direction,range,&normal);
         if (!shell) distance=std::min(distance,vehicleCover(origin,direction,distance));
+        // Скриптовые сущности перехватывают выстрел раньше солдат (дрон-щит).
+        float eDist=0;
+        int eId=entities_.rayHit(origin,direction,distance,&eDist);
         bool head=false;
-        Soldier* victim=traceSoldiers(origin,direction,distance,head);
+        Soldier* victim=eId?nullptr:traceSoldiers(origin,direction,distance,head);
         if (!shell) {
             for (auto& soldier : soldiers_) {
                 if (!soldier.health || &soldier==victim) continue;
@@ -1626,6 +1629,15 @@ private:
                 if (along<0 || along>distance+1.f) continue;
                 Vec3 miss=offset-direction*along;
                 if (dot(miss,miss)<2.25f) soldier.pressure=2.4f;
+            }
+        }
+        if (eId) {
+            Entity* en=entities_.get(eId);
+            if (en) {
+                hitEntity(*en,shell ? 100 : weaponDamage());
+                if (impacts_.size()>=96) impacts_.pop_front();
+                impacts_.push_back({origin+direction*eDist+direction*-0.006f,direction*-1});
+                return true;
             }
         }
         if (victim) {
@@ -1638,6 +1650,34 @@ private:
         if (impacts_.size()>=96) impacts_.pop_front();
         impacts_.push_back({origin+direction*distance+normal*0.006f,normal});
         return true;
+    }
+
+    // --- Скриптовые сущности (Путь В): урон; публичный доступ рядом с dumpScene ---
+    void hitEntity(Entity& e, int damage) {
+        if (!e.alive) return;
+        e.hp -= (float)damage;
+        if (e.hp <= 0) {
+            e.alive = false;
+            emitEvent({GameEvent::EntityDown, e.pos, damage, e.id, e.name});
+        }
+    }
+
+    // Процедурный коптер: корпус + 4 мотора + антенна. Без учёта yaw
+    // (корпус симметричен; yaw используется логикой/плагинами).
+    void buildEntityMesh() const {
+        entityMesh_.clear();
+        for (const auto& e : entities_.all()) {
+            if (!e.alive) continue;
+            const Vec3 c = e.pos;
+            const float s = e.hitRadius; // корпус масштабируем хитбоксом
+            appendBox(entityMesh_, c, {s * 1.4f, s * 0.5f, s * 1.4f}, 0.25f, false);
+            for (float sx : {-1.f, 1.f})
+                for (float sz : {-1.f, 1.f})
+                    appendBox(entityMesh_, {c.x + sx * s, c.y + s * 0.35f, c.z + sz * s},
+                              {s * 0.4f, s * 0.1f, s * 0.4f}, 0.25f, false);
+            appendBox(entityMesh_, {c.x, c.y + s * 0.8f, c.z}, {s * 0.08f, s * 0.7f, s * 0.08f},
+                      0.25f, false);
+        }
     }
 
     void damageHouse(Vec3 hit, Vec3 direction) {
@@ -3471,6 +3511,10 @@ private:
     }
 
 public:
+    // Путь В: доступ к скриптовым сущностям (Lua-мост, gameFrame).
+    EntityStore& entities() { return entities_; }
+    const EntityStore& entities() const { return entities_; }
+
     // Шаг 3: сериализация статической сцены в JSON (golden-master тест уровня).
     // Пишет boxes_+colliders_ с сортировкой, порядок добавления не важен.
     bool dumpScene(const char* path) const {
@@ -3523,6 +3567,8 @@ private:
     void bakeShadows(Vec3 sun);
     std::vector<Material> materials_;
     std::vector<GLuint> skins_;
+    EntityStore entities_;              // скриптовые сущности (Путь В)
+    mutable Mesh entityMesh_;           // пересобирается каждый кадр
     bool previewMode_ = false;
     std::vector<float> skinUv_;
     std::vector<char> alphaSkin_;

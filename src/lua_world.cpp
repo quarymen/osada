@@ -288,6 +288,61 @@ void registerWorldApi(sol::state& lua, Engine& e) {
                     {x, 0, z}, p.get_or("yaw", 0.6f));
     };
 
+    // --- Скриптовые сущности (Путь В) ---
+    // world.spawnEntity{ name="drone", x=, z=, y=?, yaw=?, hp=?, hitRadius=?,
+    //                    hitHeight=?, gravity=? } -> id (>=1). Поля с ? —
+    // необязательны; значения клампятся, так что id всегда валиден.
+    world["spawnEntity"] = [&](sol::table p) {
+        Entity en;
+        en.name = p.get_or<std::string>("name", "entity");
+        en.pos.x = p.get_or("x", 0.f);
+        en.pos.z = p.get_or("z", 0.f);
+        en.pos.y = p.get_or("y", e.groundY(en.pos.x, en.pos.z) + 3.f);
+        en.yaw = p.get_or("yaw", 0.f);
+        en.hp = std::max(1.f, p.get_or("hp", 30.f));
+        en.hitRadius = std::clamp(p.get_or("hitRadius", 0.5f), 0.05f, 5.f);
+        en.hitHeight = std::clamp(p.get_or("hitHeight", 0.4f), 0.05f, 5.f);
+        en.gravity = p.get_or("gravity", false);
+        return e.entities().spawn(en);
+    };
+    world["removeEntity"] = [&](int id) { return e.entities().remove(id); };
+    world["entityCount"] = [&] { return e.entities().count(); };
+    world["entityPos"] = [&](int id) -> sol::variadic_results {
+        sol::variadic_results r;
+        const Entity* en = e.entities().get(id);
+        if (!en) { r.push_back(sol::make_object(lua, sol::lua_nil)); return r; }
+        r.push_back(sol::make_object(lua, en->pos.x));
+        r.push_back(sol::make_object(lua, en->pos.y));
+        r.push_back(sol::make_object(lua, en->pos.z));
+        return r;
+    };
+    world["setEntityPos"] = [&](int id, float x, float y, float z) {
+        Entity* en = e.entities().get(id);
+        if (!en) return false;
+        en->pos = {x, y, z};
+        return true;
+    };
+    world["entityVel"] = [&](int id) -> sol::variadic_results {
+        sol::variadic_results r;
+        const Entity* en = e.entities().get(id);
+        if (!en) { r.push_back(sol::make_object(lua, sol::lua_nil)); return r; }
+        r.push_back(sol::make_object(lua, en->vel.x));
+        r.push_back(sol::make_object(lua, en->vel.y));
+        r.push_back(sol::make_object(lua, en->vel.z));
+        return r;
+    };
+    world["setEntityVel"] = [&](int id, float x, float y, float z) {
+        Entity* en = e.entities().get(id);
+        if (!en) return false;
+        en->vel = {x, y, z};
+        return true;
+    };
+    world["entityHp"] = [&](int id) -> sol::object {
+        const Entity* en = e.entities().get(id);
+        if (!en) return sol::make_object(lua, sol::lua_nil);
+        return sol::make_object(lua, en->hp);
+    };
+
     // --- world.store: key-value, переживает reload плагинов ---
     sol::table store = lua.create_table();
     store["set"] = [&](const std::string& key, sol::object v) {
@@ -427,16 +482,17 @@ int reloadChangedPlugins(Engine& e, LuaHost& host, float dt, float period) {
 
 // Доставить событие всем живым плагинам (таблица собирается в каждом стейте).
 void pushEventToPlugins(LuaHost& host, const GameEvent& ev) {
-    static const char* names[] = {"kill", "pickup", "victory", "defeat"};
+    static const char* names[] = {"kill", "pickup", "victory", "defeat", "entity_down"};
     for (int i = 0; i < host.pluginCount(); ++i) {
         host.bindPlugin((size_t)i, [&](sol::state& s) {
-            sol::object fn = s["on_event"];
+            sol::protected_function fn = s["on_event"];
             if (fn.get_type() != sol::type::function) return;
             sol::table t = s.create_table();
             t["type"] = names[ev.type];
             t["x"] = ev.pos.x; t["y"] = ev.pos.y; t["z"] = ev.pos.z;
             t["value"] = ev.value; t["kind"] = ev.kind;
-            sol::protected_function_result r = s["on_event"](t);
+            if (ev.type == GameEvent::EntityDown) t["name"] = ev.name;
+            sol::protected_function_result r = fn(t);
             if (!r.valid()) std::fprintf(stderr, "plugin on_event error: %s\n",
                                          sol::error(r).what());
         });

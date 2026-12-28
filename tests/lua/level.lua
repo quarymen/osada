@@ -11,4 +11,19 @@ local r1, r2 = world.rand(0, 1), world.rand(0, 1)
 assert(r1 >= 0 and r1 < 1 and r2 >= 0 and r2 < 1 and r1 ~= r2, "rand подозрительный")
 
 -- плагинный механизм доступен из того же API? нет — он в C++; тут только мир.
+
+-- Путь В: скриптовые сущности (без GL, проверяем API и инварианты).
+local eid = world.spawnEntity{ name = "test", x = 5, z = 7, y = 3 }
+assert(eid >= 1, "spawnEntity вернул id")
+assert(world.entityCount() == 1)
+local ex, ey, ez = world.entityPos(eid)
+assert(ex == 5 and ey == 3 and ez == 7, "entityPos")
+assert(world.entityPos(999) == nil, "entityPos мимо -> nil")
+assert(world.setEntityVel(eid, 1, 0, 0))
+local vx, vy, vz = world.entityVel(eid)
+assert(vx == 1 and vy == 0 and vz == 0, "entityVel")
+assert(world.entityHp(eid) == 30, "entityHp default")
+assert(world.removeEntity(eid) and world.entityCount() == 0)
+assert(not world.removeEntity(eid), "removeEntity повторно -> false")
+
 print("tests/lua/level.lua: ok")
