@@ -12,6 +12,7 @@ namespace ze {
 bool loadLevel(Engine& e, const char* path, std::string* err = nullptr);
 int loadPlugins(Engine& e, LuaHost& host, const char* dir);
 void pushEventToPlugins(LuaHost& host, const GameEvent& ev);
+int reloadChangedPlugins(Engine& e, LuaHost& host, float dt, float period);
 }
 
 static Engine* g_eng = nullptr;
@@ -191,6 +192,8 @@ void gameInit(int w, int h) {
         g_eng->bake();
         if (const char* dump = std::getenv("ZE_DUMP_SCENE"))
             g_eng->dumpScene(dump);
+        if (const char* t = std::getenv("ZE_DUMP_TREES"))
+            g_eng->dumpTrees(t);
         const char* pluginDir = std::getenv("ZE_PLUGINS_DIR");
         g_pluginsLoaded = loadPlugins(*g_eng, g_eng->luaHost(),
                                       pluginDir ? pluginDir : "plugins");
@@ -443,6 +446,16 @@ Screen gameFrame(float dt, Input& input, bool paused, Screen screen) {
         GameEvent ev;
         while (g_eng->pollEvent(&ev)) pushEventToPlugins(g_eng->luaHost(), ev);
         g_eng->luaHost().pluginUpdate(dt);
+        // Путь В: сущности думают (снимок id — плагин может удалить сущность
+        // прямо в коллбэке), затем мёртвые убираются из списка.
+        {
+            std::vector<int> ids;
+            for (const auto& en : g_eng->entities().all())
+                if (en.alive) ids.push_back(en.id);
+            for (int id : ids) g_eng->luaHost().pluginEntityThink(id, dt);
+            g_eng->entities().reapDead();
+        }
+        ze::reloadChangedPlugins(*g_eng, g_eng->luaHost(), dt, 1.0f); // Шаг 7: авто-reload
     }
     prevScreen = screen;
     input.consumeMouse();

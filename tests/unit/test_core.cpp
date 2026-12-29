@@ -6,6 +6,8 @@
 #include "../../src/lua_host.hpp"
 #include "../../src/scene.hpp"
 #include "../../src/house.hpp"
+#include "../../src/entity.hpp"
+#include "../../src/event.hpp"
 
 using namespace ze;
 
@@ -76,4 +78,58 @@ TEST_CASE("house builds through IScene only", "[scene]") {
                                  [](const FakeScene::Rec& r) { return r.fn == "box"; });
     REQUIRE(firstBox != scene.log.end());
     REQUIRE(firstBox->a.y - firstBox->b.y / 2 == Catch::Approx(scene.ground));
+}
+
+TEST_CASE("entity store: spawn, integrate, ray hit", "[entity]") {
+    ze::EntityStore store;
+    ze::Entity proto;
+    proto.name = "drone";
+    proto.pos = {0, 10, 0};
+    proto.hitRadius = 0.5f;
+    proto.hitHeight = 0.4f;
+    int id = store.spawn(proto);
+    REQUIRE(id >= 1);
+    REQUIRE(store.count() == 1);
+    REQUIRE(store.get(id) != nullptr);
+    REQUIRE(store.get(999) == nullptr);
+
+    // Интеграция: постоянная скорость.
+    store.get(id)->vel = {3, 0, 4};
+    store.integrate(1.0f, [](float, float) { return 0.f; });
+    REQUIRE(store.get(id)->pos.x == Catch::Approx(3));
+    REQUIRE(store.get(id)->pos.z == Catch::Approx(4));
+    store.get(id)->vel = {0, 0, 0}; // чтобы не улетел в гравитационном цикле ниже
+
+    // Гравитация + упор в землю.
+    ze::Entity rock = proto;
+    rock.gravity = true;
+    rock.pos = {100, 5, 100};
+    rock.vel = {0, -1, 0};
+    int rid = store.spawn(rock);
+    for (int i = 0; i < 60; ++i) store.integrate(0.1f, [](float, float) { return 2.f; });
+    REQUIRE(store.get(rid)->pos.y == Catch::Approx(2.2f).margin(0.01f)); // floor+hitH/2
+
+    // Луч попадает в цилиндр сбоку (дрон после интеграции в (3,10,4)).
+    float d = 0;
+    Vec3 toDrone = normalize(Vec3{13, 0, 4});
+    REQUIRE(store.rayHit({-10, 10, 0}, toDrone, 250, &d) == id);
+    REQUIRE(d == Catch::Approx(std::sqrt(185.f) - 0.5f).margin(0.01f));
+    // ...и мимо, если выше цилиндра.
+    REQUIRE(store.rayHit({-10, 12, 0}, normalize(Vec3{1, 0, 0}), 250, nullptr) == 0);
+
+    // Смерть и уборка.
+    store.get(id)->alive = false;
+    store.reapDead();
+    REQUIRE(store.count() == 1); // живая гиря осталась
+    REQUIRE(store.aliveCount() == 1);
+    REQUIRE(store.remove(rid));
+    REQUIRE(store.count() == 0);
+}
+
+TEST_CASE("entity down event carries name and id", "[entity]") {
+    ze::GameEvent ev{ze::GameEvent::EntityDown, {1, 2, 3}, 30, 7, "drone"};
+    REQUIRE(ev.type == ze::GameEvent::EntityDown);
+    REQUIRE(ev.name == "drone");
+    REQUIRE(ev.kind == 7);   // id сущности
+    REQUIRE(ev.value == 30); // нанесённый урон
 }

@@ -383,3 +383,6 @@ tests/{unit,lua,golden,tools}
 - Событие Shot не эмитится (слишком частое); эмитятся Kill/Pickup/Victory/Defeat.
 - Шаг 5: SoldierModule не выделен в отдельную трансляцию (AI завязан на ~15
   приватных полей Engine) — сделан задел: IScene + IModule + ZE_NO_SOLDIERS.
+| 7. Авто-reload плагинов по mtime, world.store, демо zone_loot | ✅ | 1a97ea5 |
+| Путь В: скриптовые сущности (EntityStore, world.spawnEntity, on_entity_think, entity_down, демо drone_patrol) | ✅ | — |
+| Фиксы мира: деревья/мусор в участках (plots регистрируют сами объекты), перегенерация golden | ✅ | — |
